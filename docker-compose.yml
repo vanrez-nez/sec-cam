@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  # MediaMTX - RTSP server for testing
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: sec-cam-mediamtx
+    ports:
+      - "8554:8554"  # RTSP port
+      - "8888:8888"  # Web UI
+    volumes:
+      - ./docker/mediamtx.yml:/mediamtx.yml:ro
+    networks:
+      - seccam-network
+
+  # FFmpeg stream publisher (simulates camera)
+  camera-simulator:
+    image: linuxserver/ffmpeg:latest
+    container_name: sec-cam-simulator
+    depends_on:
+      - mediamtx
+    command: >
+      -re -f lavfi -i testsrc=size=1920x1080:rate=30
+      -f lavfi -i sine=frequency=1000
+      -pix_fmt yuv420p
+      -c:v libx264 -preset ultrafast -tune zerolatency -b:v 2M
+      -c:a aac -b:a 128k
+      -f rtsp rtsp://mediamtx:8554/test_camera
+    restart: unless-stopped
+    networks:
+      - seccam-network
+
+  # sec-cam application
+  sec-cam:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sec-cam-app
+    volumes:
+      - ./config.test.json:/app/config.json:ro
+      - ./recordings:/app/recordings
+      - ./logs:/app/logs
+    network_mode: host
+    restart: unless-stopped
+
+networks:
+  seccam-network:
+    driver: bridge
+
+volumes:
+  recordings:
+  logs:

@@ -1,0 +1,35 @@
+# Rust
+/target/
+**/*.rs.bk
+*.pdb
+# Note: Cargo.lock is committed for binary projects (needed for Docker)
+
+# Build artifacts
+/dist/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Configuration (sensitive)
+config.json
+
+# Logs
+*.log
+/logs/
+
+# Recordings and previews (don't commit test recordings)
+/recordings/
+/previews/
+*.mp4
+*.jpg
+*.jpeg
+*.png
+
+# Test artifacts
+/tmp/
+*.tmp

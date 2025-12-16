@@ -1,0 +1,81 @@
+{
+  "global": {
+    "log_level": "info",
+    "log_directory": "./logs",
+    "max_log_files": 7,
+    "health_check_interval_secs": 30,
+    "max_restart_attempts": 5,
+    "restart_backoff_secs": [5, 10, 30, 60, 300]
+  },
+  "storage": {
+    "base_directory": "./recordings",
+    "directory_structure": "{camera_name}/{date}",
+    "filename_pattern": "{camera_name}_{timestamp}.mp4"
+  },
+  "cameras": [
+    {
+      "id": "camera-01",
+      "name": "Front Door",
+      "enabled": true,
+      "rtsp_url": "rtsp://192.168.1.90:554/stream1",
+      "username": "vanrez",
+      "password": "Chill2AmendablePointlessPlatonic",
+      "recording": {
+        "enabled": true,
+        "split_method": "time",
+        "split_value": "1h",
+        "codec": "copy",
+        "container": "mp4"
+      },
+      "preview": {
+        "enabled": true,
+        "interval": "5m",
+        "resolution": "640x480",
+        "quality": 85
+      },
+      "retention": {
+        "enabled": true,
+        "keep_hours": 168,
+        "check_interval": "1h"
+      },
+      "reconnect": {
+        "max_attempts": 10,
+        "initial_delay_secs": 5,
+        "max_delay_secs": 300,
+        "backoff_multiplier": 2.0
+      }
+    },
+    {
+      "id": "camera-02",
+      "name": "Backyard",
+      "enabled": false,
+      "rtsp_url": "rtsp://192.168.1.91:554/stream1",
+      "username": "admin",
+      "password": "password123",
+      "recording": {
+        "enabled": true,
+        "split_method": "size",
+        "split_value": "1GB",
+        "codec": "copy",
+        "container": "mp4"
+      },
+      "preview": {
+        "enabled": true,
+        "interval": "10m",
+        "resolution": "1280x720",
+        "quality": 90
+      },
+      "retention": {
+        "enabled": true,
+        "keep_hours": 72,
+        "check_interval": "30m"
+      },
+      "reconnect": {
+        "max_attempts": 10,
+        "initial_delay_secs": 5,
+        "max_delay_secs": 300,
+        "backoff_multiplier": 2.0
+      }
+    }
+  ]
+}

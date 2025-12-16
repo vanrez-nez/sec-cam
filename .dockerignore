@@ -1,0 +1,34 @@
+# Git
+.git
+.gitignore
+
+# Build artifacts
+target/
+dist/
+# Note: Cargo.lock is needed for reproducible builds
+
+# Recordings and logs
+recordings/
+logs/
+*.log
+*.mp4
+
+# Docker
+docker-compose.yml
+Dockerfile*
+.dockerignore
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Documentation
+*.md
+!README.md
+
+# Test configs
+config.test.json
+
+# Scripts
+scripts/

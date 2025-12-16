@@ -1,0 +1,143 @@
+use chrono::{DateTime, Utc};
+use std::path::{Path, PathBuf};
+use tracing::debug;
+
+/// Generates file paths based on configurable patterns
+#[derive(Clone)]
+pub struct PathGenerator {
+    base_dir: PathBuf,
+    directory_structure: String,
+    filename_pattern: String,
+}
+
+impl PathGenerator {
+    pub fn new(base_dir: PathBuf, directory_structure: String, filename_pattern: String) -> Self {
+        Self {
+            base_dir,
+            directory_structure,
+            filename_pattern,
+        }
+    }
+
+    /// Generate directory path for a camera at a given timestamp
+    /// Supports patterns: {camera_name}, {date}, {year}, {month}, {day}
+    pub fn generate_directory(
+        &self,
+        camera_name: &str,
+        timestamp: DateTime<Utc>,
+    ) -> crate::Result<PathBuf> {
+        let dir_str = self
+            .directory_structure
+            .replace("{camera_name}", camera_name)
+            .replace("{date}", &timestamp.format("%Y-%m-%d").to_string())
+            .replace("{year}", &timestamp.format("%Y").to_string())
+            .replace("{month}", &timestamp.format("%m").to_string())
+            .replace("{day}", &timestamp.format("%d").to_string());
+
+        let dir_path = self.base_dir.join(dir_str);
+
+        // Create directory if it doesn't exist
+        if !dir_path.exists() {
+            std::fs::create_dir_all(&dir_path).map_err(|e| {
+                crate::SecCamError::DirectoryCreationFailed {
+                    path: dir_path.display().to_string(),
+                    reason: e.to_string(),
+                }
+            })?;
+            debug!("Created directory: {:?}", dir_path);
+        }
+
+        Ok(dir_path)
+    }
+
+    /// Generate full file path for a recording
+    /// Supports patterns: {camera_name}, {timestamp}, {date}, {time}
+    pub fn generate_filepath(
+        &self,
+        camera_name: &str,
+        timestamp: DateTime<Utc>,
+    ) -> crate::Result<PathBuf> {
+        let dir = self.generate_directory(camera_name, timestamp)?;
+
+        let filename = self
+            .filename_pattern
+            .replace("{camera_name}", camera_name)
+            .replace("{timestamp}", &timestamp.format("%Y%m%d_%H%M%S").to_string())
+            .replace("{date}", &timestamp.format("%Y-%m-%d").to_string())
+            .replace("{time}", &timestamp.format("%H%M%S").to_string());
+
+        Ok(dir.join(filename))
+    }
+
+    /// Get the base directory
+    pub fn base_dir(&self) -> &Path {
+        &self.base_dir
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn test_generate_directory() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let generator = PathGenerator::new(
+            temp_dir.path().to_path_buf(),
+            "{camera_name}/{date}".to_string(),
+            "{camera_name}_{timestamp}.mp4".to_string(),
+        );
+
+        let timestamp = Utc.with_ymd_and_hms(2024, 1, 15, 10, 30, 0).unwrap();
+        let dir = generator.generate_directory("front_door", timestamp).unwrap();
+
+        assert_eq!(
+            dir,
+            temp_dir.path().join("front_door").join("2024-01-15")
+        );
+        assert!(dir.exists());
+    }
+
+    #[test]
+    fn test_generate_filepath() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let generator = PathGenerator::new(
+            temp_dir.path().to_path_buf(),
+            "{camera_name}/{date}".to_string(),
+            "{camera_name}_{timestamp}.mp4".to_string(),
+        );
+
+        let timestamp = Utc.with_ymd_and_hms(2024, 1, 15, 10, 30, 0).unwrap();
+        let filepath = generator.generate_filepath("front_door", timestamp).unwrap();
+
+        let expected = temp_dir
+            .path()
+            .join("front_door")
+            .join("2024-01-15")
+            .join("front_door_20240115_103000.mp4");
+
+        assert_eq!(filepath, expected);
+    }
+
+    #[test]
+    fn test_pattern_replacements() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let generator = PathGenerator::new(
+            temp_dir.path().to_path_buf(),
+            "{year}/{month}".to_string(),
+            "{date}_{time}.mp4".to_string(),
+        );
+
+        let timestamp = Utc.with_ymd_and_hms(2024, 3, 5, 14, 25, 30).unwrap();
+        let filepath = generator.generate_filepath("cam", timestamp).unwrap();
+
+        let expected = temp_dir
+            .path()
+            .join("2024")
+            .join("03")
+            .join("2024-03-05_142530.mp4");
+
+        assert_eq!(filepath, expected);
+    }
+}

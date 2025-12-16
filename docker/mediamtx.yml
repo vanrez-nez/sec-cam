@@ -1,0 +1,22 @@
+# MediaMTX configuration for testing
+
+# RTSP server settings
+protocols: [tcp]
+encryption: "no"
+rtspAddress: :8554
+
+# Allow publishing without authentication (for testing only!)
+paths:
+  test_camera:
+    source: publisher
+    sourceOnDemand: no
+    runOnReady: ""
+    runOnDemand: ""
+    publishUser: ""
+    publishPass: ""
+    readUser: ""
+    readPass: ""
+
+# Web UI
+webrtcAddress: :8889
+hlsAddress: :8888
