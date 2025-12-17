@@ -1,9 +1,6 @@
-use sec_cam::{
-    camera::RtspStream,
-    config::ConfigLoader,
-    monitoring::init_logging,
-    service::wait_for_shutdown_signal,
-    storage::PathGenerator,
+use sec_cam_common::{ConfigLoader, PathGenerator};
+use sec_cam_recorder::{
+    camera::RtspStream, monitoring::init_logging, service::wait_for_shutdown_signal,
 };
 use std::path::PathBuf;
 use std::sync::Arc;

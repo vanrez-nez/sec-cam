@@ -1,11 +1,18 @@
 # Rust
 /target/
+**/target/
 **/*.rs.bk
 *.pdb
+Cargo.lock.bak
 # Note: Cargo.lock is committed for binary projects (needed for Docker)
 
 # Build artifacts
 /dist/
+*.o
+*.so
+*.dylib
+*.dll
+*.exe
 
 # IDE
 .vscode/
@@ -14,13 +21,28 @@
 *.swo
 *~
 .DS_Store
+*.iml
+.fleet/
+.helix/
 
 # Configuration (sensitive)
 config.json
+.env
+.env.local
+.env.*.local
+
+# Database files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+/data/
 
 # Logs
 *.log
 /logs/
+**/*.log
 
 # Recordings and previews (don't commit test recordings)
 /recordings/
@@ -30,6 +52,22 @@ config.json
 *.jpeg
 *.png
 
+# Docker
+docker-compose.override.yml
+.dockerignore
+
 # Test artifacts
 /tmp/
 *.tmp
+**/tmp/
+
+# Coverage
+tarpaulin-report.html
+cobertura.xml
+*.profraw
+*.profdata
+
+# Backup files
+*.bak
+*.backup
+*~

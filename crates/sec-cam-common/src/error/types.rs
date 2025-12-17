@@ -55,6 +55,9 @@ pub enum SecCamError {
     #[error("Invalid split value: {0}")]
     InvalidSplitValue(String),
 
+    #[error("Invalid timestamp in {context}: {reason}")]
+    InvalidTimestamp { context: String, reason: String },
+
     #[error("Preview generation failed: {0}")]
     PreviewGenerationFailed(String),
 

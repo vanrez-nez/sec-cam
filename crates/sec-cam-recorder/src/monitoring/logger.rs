@@ -1,4 +1,4 @@
-use crate::config::GlobalConfig;
+use sec_cam_common::config::GlobalConfig;
 use std::path::Path;
 use tracing::Level;
 use tracing_appender::non_blocking::WorkerGuard;

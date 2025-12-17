@@ -1,4 +1,5 @@
 # Dockerfile for local testing (same architecture)
+# Build from workspace root context: docker build -f crates/sec-cam-recorder/Dockerfile .
 
 FROM rust:1.83-slim as builder
 
@@ -7,14 +8,16 @@ RUN apt-get update && apt-get install -y \
     pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /build
+WORKDIR /workspace
 
-# Copy manifests and source
+# Copy workspace files
 COPY Cargo.toml Cargo.lock ./
-COPY src ./src
+COPY crates/sec-cam-common ./crates/sec-cam-common
+COPY crates/sec-cam-recorder ./crates/sec-cam-recorder
 
-# Build the application
-RUN cargo build --release
+# Build the recorder application
+WORKDIR /workspace/crates/sec-cam-recorder
+RUN cargo build --release --bin sec-cam-recorder
 
 # Runtime stage
 FROM debian:bookworm-slim
@@ -31,8 +34,8 @@ RUN useradd -m -u 1000 seccam
 WORKDIR /app
 
 # Copy binary from builder
-COPY --from=builder /build/target/release/sec-cam /app/sec-cam
-COPY config.example.json /app/config.example.json
+COPY --from=builder /workspace/target/release/sec-cam-recorder /app/sec-cam-recorder
+COPY crates/sec-cam-recorder/config.example.json /app/config.example.json
 
 # Create directories
 RUN mkdir -p /app/logs /app/recordings && \
@@ -40,5 +43,5 @@ RUN mkdir -p /app/logs /app/recordings && \
 
 USER seccam
 
-ENTRYPOINT ["/app/sec-cam"]
+ENTRYPOINT ["/app/sec-cam-recorder"]
 CMD ["/app/config.json"]

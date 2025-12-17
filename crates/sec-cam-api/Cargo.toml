@@ -1,0 +1,65 @@
+[package]
+name = "sec-cam-api"
+version = "0.1.0"
+edition = "2021"
+authors = ["vanrez"]
+description = "HTTP REST API for sec-cam recording system - video management, search, and streaming"
+
+[[bin]]
+name = "sec-cam-api"
+path = "src/main.rs"
+
+[[bin]]
+name = "indexer"
+path = "src/bin/indexer.rs"
+
+[dependencies]
+# Shared common library
+sec-cam-common = { path = "../sec-cam-common" }
+
+# Web framework
+axum = "0.7"
+tower-http = { version = "0.6", features = ["cors", "trace", "fs"] }
+tower = "0.5"
+
+# Async runtime
+tokio = { workspace = true }
+tokio-util = { version = "0.7", features = ["io"] }
+
+# Database
+sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "chrono"] }
+
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# Time handling
+chrono = { workspace = true }
+
+# Logging
+tracing = { workspace = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# Error handling
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+
+# File system operations
+walkdir = "2.4"             # Directory traversal for indexing
+
+# Utilities
+uuid = { workspace = true }
+bytes = "1.9"               # Byte buffer utilities
+
+# HTTP utilities
+mime_guess = "2.0"          # MIME type detection for video files
+headers = "0.4"             # HTTP header utilities
+
+[dev-dependencies]
+tempfile = "3.13"
+tokio-test = "0.4"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

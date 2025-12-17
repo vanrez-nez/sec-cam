@@ -1,0 +1,100 @@
+pub mod models;
+pub mod queries;
+
+use sqlx::{
+    sqlite::{SqliteConnectOptions, SqlitePoolOptions},
+    SqlitePool,
+};
+use std::path::Path;
+use std::str::FromStr;
+use tracing::{info, warn};
+
+/// Initialize database connection pool and run migrations
+pub async fn init_database(database_url: &str) -> anyhow::Result<SqlitePool> {
+    info!("Initializing database at: {}", database_url);
+
+    // Create database file if it doesn't exist
+    let db_path = database_url
+        .strip_prefix("sqlite://")
+        .or_else(|| database_url.strip_prefix("sqlite:"))
+        .unwrap_or(database_url);
+
+    if !Path::new(db_path).exists() {
+        warn!("Database file does not exist, will be created: {}", db_path);
+        // Ensure parent directory exists
+        if let Some(parent) = Path::new(db_path).parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+
+    // Create connection options with create_if_missing
+    let connect_options = SqliteConnectOptions::from_str(database_url)?
+        .create_if_missing(true);
+
+    // Create connection pool
+    let pool = SqlitePoolOptions::new()
+        .max_connections(5)
+        .connect_with(connect_options)
+        .await?;
+
+    info!("Database connection pool created");
+
+    // Run migrations
+    run_migrations(&pool).await?;
+
+    Ok(pool)
+}
+
+/// Run database migrations
+async fn run_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
+    info!("Running database migrations");
+
+    // Check if tables already exist
+    let table_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='recordings'",
+    )
+    .fetch_one(pool)
+    .await?;
+
+    if table_count > 0 {
+        info!("Tables already exist, skipping migrations");
+        return Ok(());
+    }
+
+    info!("Creating database schema...");
+
+    // For now, we'll read and execute the migration file directly
+    // In the future, consider using sqlx-cli for migrations
+    let migration_sql = include_str!("../../migrations/001_initial.sql");
+
+    // Execute all statements in a transaction
+    let mut tx = pool.begin().await?;
+
+    // Parse SQL statements properly (simple approach: split on ";\n" and filter)
+    let statements: Vec<&str> = migration_sql
+        .split(";\n")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty() && !s.starts_with("--"))
+        .collect();
+
+    for (idx, statement) in statements.iter().enumerate() {
+        info!("Executing migration statement {} of {}", idx + 1, statements.len());
+        sqlx::query(statement).execute(&mut *tx).await?;
+    }
+
+    tx.commit().await?;
+
+    info!("Migrations completed successfully");
+
+    Ok(())
+}
+
+/// Check if database is properly initialized
+pub async fn health_check(pool: &SqlitePool) -> anyhow::Result<()> {
+    // Try a simple query
+    sqlx::query("SELECT COUNT(*) FROM recordings")
+        .fetch_one(pool)
+        .await?;
+
+    Ok(())
+}

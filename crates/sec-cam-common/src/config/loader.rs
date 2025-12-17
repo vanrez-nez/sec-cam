@@ -6,6 +6,7 @@ use std::sync::Arc;
 use parking_lot::RwLock;
 use tracing::info;
 
+#[derive(Debug)]
 pub struct ConfigLoader {
     config_path: PathBuf,
     config: Arc<RwLock<AppConfig>>,

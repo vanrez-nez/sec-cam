@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, Utc};
 use std::path::{Path, PathBuf};
 use tracing::debug;
 
@@ -73,6 +73,31 @@ impl PathGenerator {
     pub fn base_dir(&self) -> &Path {
         &self.base_dir
     }
+}
+
+/// Parse timestamp from a filename with pattern: {prefix}_{YYYYMMDD}_{HHMMSS}_{suffix}
+/// Extracts the timestamp from the last 4th and 3rd underscore-separated parts
+pub fn parse_timestamp_from_filename(filename: &str) -> crate::Result<DateTime<Utc>> {
+    let parts: Vec<&str> = filename.split('_').collect();
+
+    if parts.len() < 5 {
+        return Err(crate::SecCamError::InvalidTimestamp {
+            context: filename.to_string(),
+            reason: format!("Expected at least 5 parts separated by underscores, got {}", parts.len()),
+        });
+    }
+
+    let date_part = parts[parts.len() - 4]; // YYYYMMDD
+    let time_part = parts[parts.len() - 3]; // HHMMSS
+    let datetime_str = format!("{}{}", date_part, time_part);
+
+    let naive_dt = NaiveDateTime::parse_from_str(&datetime_str, "%Y%m%d%H%M%S")
+        .map_err(|e| crate::SecCamError::InvalidTimestamp {
+            context: filename.to_string(),
+            reason: format!("Failed to parse timestamp from '{}': {}", datetime_str, e),
+        })?;
+
+    Ok(DateTime::<Utc>::from_naive_utc_and_offset(naive_dt, Utc))
 }
 
 #[cfg(test)]

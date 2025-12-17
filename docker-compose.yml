@@ -30,17 +30,36 @@ services:
     networks:
       - seccam-network
 
-  # sec-cam application
-  sec-cam:
+  # sec-cam recorder service
+  recorder:
     build:
       context: .
-      dockerfile: Dockerfile
-    container_name: sec-cam-app
+      dockerfile: crates/sec-cam-recorder/Dockerfile
+    container_name: sec-cam-recorder
     volumes:
       - ./config.test.json:/app/config.json:ro
       - ./recordings:/app/recordings
       - ./logs:/app/logs
     network_mode: host
+    restart: unless-stopped
+
+  # sec-cam API service
+  api:
+    build:
+      context: .
+      dockerfile: crates/sec-cam-api/Dockerfile
+    container_name: sec-cam-api
+    environment:
+      - DATABASE_URL=sqlite:///app/data/sec-cam-api.db
+      - HOST=0.0.0.0
+      - PORT=8080
+    volumes:
+      - ./recordings:/app/recordings:ro
+      - api-data:/app/data
+    ports:
+      - "8080:8080"
+    networks:
+      - seccam-network
     restart: unless-stopped
 
 networks:
@@ -50,3 +69,4 @@ networks:
 volumes:
   recordings:
   logs:
+  api-data:

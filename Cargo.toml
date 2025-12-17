@@ -1,63 +1,21 @@
-[package]
-name = "sec-cam"
-version = "0.1.0"
-edition = "2021"
-authors = ["vanrez"]
-description = "Multi-camera RTSP recording system with automatic error recovery"
+[workspace]
+resolver = "2"
+members = [
+    "crates/sec-cam-common",
+    "crates/sec-cam-recorder",
+    "crates/sec-cam-api",
+]
 
-[dependencies]
-# Async runtime
-tokio = { version = "1.40", features = ["full"] }
-tokio-util = "0.7"
-
-# Video processing via FFmpeg (external process)
-# No additional dependencies needed - using tokio::process
-
-# Configuration and serialization
+[workspace.dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-
-# Error handling
-anyhow = "1.0"
-thiserror = "2.0"
-
-# Logging
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
-tracing-appender = "0.2"
-
-# File system operations
-notify = "6.1"              # Watch config file for changes
-walkdir = "2.4"             # Directory traversal for retention
-fs2 = "0.4"                 # File locking
-
-# Time handling
 chrono = { version = "0.4", features = ["serde"] }
-
-# Concurrency primitives
-parking_lot = "0.12"        # Better mutexes
-crossbeam = "0.8"           # Channels and utilities
-
-# System utilities
-signal-hook = "0.3"         # Unix signal handling
-signal-hook-tokio = { version = "0.3", features = ["futures-v0_3"] }
-
-[target.'cfg(unix)'.dependencies]
-nix = { version = "0.29", features = ["signal"] }
-
-# Image processing for thumbnails
-# TODO: Re-enable when implementing preview generation
-# Temporarily disabled due to edition2024 requirement in dependencies
-# image = "0.25"
-
-# Utilities
+tokio = { version = "1.40", features = ["full"] }
+thiserror = "2.0"
+anyhow = "1.0"
+tracing = "0.1"
 uuid = { version = "1.10", features = ["v4", "serde"] }
-humantime = "2.1"           # Parse human-readable durations
-bytes = "1.9"               # Byte buffer utilities
-
-[dev-dependencies]
-tempfile = "3.13"
-mockall = "0.13"
+humantime = "2.1"
 
 [profile.release]
 opt-level = 3

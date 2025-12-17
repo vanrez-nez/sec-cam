@@ -1,5 +1,5 @@
-use crate::config::{CameraConfig, SplitMethod};
-use crate::storage::PathGenerator;
+use sec_cam_common::config::{CameraConfig, SplitMethod};
+use sec_cam_common::PathGenerator;
 use chrono::Utc;
 use std::path::PathBuf;
 use std::process::Stdio;
