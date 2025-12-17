@@ -13,6 +13,7 @@ WORKDIR /workspace
 # Copy workspace files
 COPY Cargo.toml Cargo.lock ./
 COPY crates/sec-cam-common ./crates/sec-cam-common
+COPY crates/sec-cam-recorder ./crates/sec-cam-recorder
 COPY crates/sec-cam-api ./crates/sec-cam-api
 
 # Build the API application and indexer

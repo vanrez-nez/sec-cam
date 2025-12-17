@@ -75,20 +75,24 @@ impl PathGenerator {
     }
 }
 
-/// Parse timestamp from a filename with pattern: {prefix}_{YYYYMMDD}_{HHMMSS}_{suffix}
-/// Extracts the timestamp from the last 4th and 3rd underscore-separated parts
+/// Parse timestamp from a filename with pattern: {prefix}_{start_YYYYMMDD}_{start_HHMMSS}_{end_YYYYMMDD}_{end_HHMMSS}_{seq}
+/// Extracts the START timestamp from the filename
 pub fn parse_timestamp_from_filename(filename: &str) -> crate::Result<DateTime<Utc>> {
     let parts: Vec<&str> = filename.split('_').collect();
 
-    if parts.len() < 5 {
+    if parts.len() < 6 {
         return Err(crate::SecCamError::InvalidTimestamp {
             context: filename.to_string(),
-            reason: format!("Expected at least 5 parts separated by underscores, got {}", parts.len()),
+            reason: format!("Expected at least 6 parts separated by underscores, got {}", parts.len()),
         });
     }
 
-    let date_part = parts[parts.len() - 4]; // YYYYMMDD
-    let time_part = parts[parts.len() - 3]; // HHMMSS
+    // Format: {camera_name}_{start_date}_{start_time}_{end_date}_{end_time}_{seq}.mp4
+    // For "Test_Camera_20251216_222629_20251216_222634_016.mp4":
+    // parts[-5] = start_date (20251216)
+    // parts[-4] = start_time (222629)
+    let date_part = parts[parts.len() - 5]; // Start YYYYMMDD
+    let time_part = parts[parts.len() - 4]; // Start HHMMSS
     let datetime_str = format!("{}{}", date_part, time_part);
 
     let naive_dt = NaiveDateTime::parse_from_str(&datetime_str, "%Y%m%d%H%M%S")

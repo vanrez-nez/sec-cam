@@ -5,10 +5,11 @@ use sqlx::SqlitePool;
 
 /// Create API router with all endpoints
 pub fn create_router(pool: SqlitePool) -> Router {
-    Router::new()
+    let app: Router<SqlitePool> = Router::new()
         .route("/health", get(health_check))
-        .nest("/recordings", recordings::router())
-        .with_state(pool)
+        .nest("/recordings", recordings::router());
+
+    app.with_state(pool)
 }
 
 /// Health check endpoint

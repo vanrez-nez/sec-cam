@@ -35,6 +35,7 @@ async fn main() -> anyhow::Result<()> {
 
     // Create API router
     let app = Router::new()
+        .route("/", axum::routing::get(|| async { "sec-cam API" }))
         .nest("/api/v1", api::create_router(pool))
         .layer(
             CorsLayer::new()

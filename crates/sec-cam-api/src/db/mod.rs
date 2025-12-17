@@ -70,11 +70,18 @@ async fn run_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
     // Execute all statements in a transaction
     let mut tx = pool.begin().await?;
 
-    // Parse SQL statements properly (simple approach: split on ";\n" and filter)
-    let statements: Vec<&str> = migration_sql
-        .split(";\n")
+    // Parse SQL statements properly
+    // Remove comments and split on semicolons
+    let cleaned_sql: String = migration_sql
+        .lines()
+        .filter(|line| !line.trim().starts_with("--") && !line.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let statements: Vec<&str> = cleaned_sql
+        .split(';')
         .map(|s| s.trim())
-        .filter(|s| !s.is_empty() && !s.starts_with("--"))
+        .filter(|s| !s.is_empty())
         .collect();
 
     for (idx, statement) in statements.iter().enumerate() {
