@@ -84,6 +84,48 @@ async fn main() -> anyhow::Result<()> {
         config.storage.filename_pattern.clone(),
     );
 
+    // Initialize database for auto-indexing (if feature enabled)
+    #[cfg(feature = "auto-index")]
+    {
+        let database_url = std::env::var("DATABASE_URL")
+            .unwrap_or_else(|_| "sqlite://./sec-cam-api.db".to_string());
+
+        info!("Connecting to database for auto-indexing: {}", database_url);
+
+        match sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(2)
+            .connect(&database_url)
+            .await
+        {
+            Ok(pool) => {
+                info!("Database connected successfully");
+
+                // Start auto-indexer in background
+                let indexer = sec_cam_recorder::indexer::RecordingIndexer::new(
+                    pool,
+                    PathBuf::from(&config.storage.base_directory),
+                );
+
+                tokio::spawn(async move {
+                    if let Err(e) = indexer.start().await {
+                        error!("Auto-indexer error: {}", e);
+                    }
+                });
+
+                info!("Auto-indexer started - recordings will be indexed immediately");
+            }
+            Err(e) => {
+                warn!("Failed to connect to database for auto-indexing: {}", e);
+                warn!("Continuing without auto-indexing. Run indexer manually if needed.");
+            }
+        }
+    }
+
+    #[cfg(not(feature = "auto-index"))]
+    {
+        info!("Auto-indexing disabled (feature not enabled)");
+    }
+
     // Create global shutdown token
     let shutdown_token = CancellationToken::new();
 

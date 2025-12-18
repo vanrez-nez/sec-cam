@@ -479,8 +479,8 @@ Create a new camera.
   },
   "retention": {
     "enabled": true,
-    "max_storage_gb": 500,
-    "min_free_space_gb": 100,
+    "max_storage_mb": 512000,
+    "min_free_space_mb": 102400,
     "max_disk_usage_percent": 90,
     "check_interval": "1h"
   },
@@ -1407,7 +1407,7 @@ Represents a camera configuration.
 | `password` | string | RTSP authentication password |
 | `recording` | object | Recording settings (split method, codec, container) |
 | `preview` | object | Preview/snapshot settings (interval, resolution, quality) |
-| `retention` | object | Retention policy (optional: keep_hours, max_storage_gb, min_free_space_gb, max_disk_usage_percent; required: check_interval) |
+| `retention` | object | Retention policy (optional: keep_hours, max_storage_mb, min_free_space_mb, max_disk_usage_percent; required: check_interval) |
 | `reconnect` | object | Reconnection settings (max_attempts, delays, backoff) |
 
 ### Camera Status
@@ -1506,8 +1506,8 @@ The retention configuration supports multiple strategies for managing storage sp
 - Example: `"keep_hours": 168` (keep last 7 days)
 
 **Storage-Based Retention** (optional):
-- `max_storage_gb` (integer, optional): Maximum storage per camera in GB
-- `min_free_space_gb` (integer, optional): Keep at least this much free disk space in GB
+- `max_storage_mb` (integer, optional): Maximum storage per camera in GB
+- `min_free_space_mb` (integer, optional): Keep at least this much free disk space in GB
 - `max_disk_usage_percent` (integer 1-100, optional): Stop recording when disk usage exceeds this percentage
 
 **Check Interval** (required):
@@ -1520,8 +1520,8 @@ The retention configuration supports multiple strategies for managing storage sp
 {
   "retention": {
     "enabled": true,
-    "max_storage_gb": 500,
-    "min_free_space_gb": 100,
+    "max_storage_mb": 512000,
+    "min_free_space_mb": 102400,
     "max_disk_usage_percent": 90,
     "check_interval": "1h"
   }
@@ -1545,8 +1545,8 @@ The retention configuration supports multiple strategies for managing storage sp
   "retention": {
     "enabled": true,
     "keep_hours": 720,
-    "max_storage_gb": 1000,
-    "min_free_space_gb": 200,
+    "max_storage_mb": 1024000,
+    "min_free_space_mb": 204800,
     "check_interval": "30m"
   }
 }
@@ -1557,7 +1557,7 @@ The retention configuration supports multiple strategies for managing storage sp
 - When `enabled: true`, at least one retention method must be specified
 - `max_disk_usage_percent` must be between 1 and 100
 - `check_interval` must be a valid duration string (e.g., "1h", "30m", "5m")
-- All storage values (max_storage_gb, min_free_space_gb) must be positive integers
+- All storage values (max_storage_mb, min_free_space_mb) must be positive integers
 
 ---
 

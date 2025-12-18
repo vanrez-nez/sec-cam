@@ -8,6 +8,9 @@ pub mod monitoring;
 pub mod preview;
 pub mod service;
 
+// Auto-indexer for immediate database updates
+pub mod indexer;
+
 // Storage module: re-export common's PathGenerator, plus recorder-specific modules
 pub mod storage {
     pub use sec_cam_common::storage::*;

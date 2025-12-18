@@ -63,8 +63,8 @@ async fn create_test_app() -> (axum::Router, TempDir, Arc<RwLock<AppConfig>>) {
                 retention: RetentionConfig {
                     enabled: true,
                     keep_hours: Some(168),
-                    max_storage_gb: None,
-                    min_free_space_gb: None,
+                    max_storage_mb: None,
+                    min_free_space_mb: None,
                     max_disk_usage_percent: None,
                     check_interval: "1h".to_string(),
                 },

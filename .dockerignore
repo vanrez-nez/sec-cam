@@ -29,7 +29,8 @@ Dockerfile*
 
 # Config files (mount as volumes)
 config.json
-config.*.json
+config.test.json
+# config.example.json is needed in Docker images
 
 # Scripts
 scripts/

@@ -97,10 +97,10 @@ pub struct RetentionConfig {
 
     // Storage-based retention (optional)
     #[serde(default)]
-    pub max_storage_gb: Option<u64>, // Max storage per camera in GB
+    pub max_storage_mb: Option<u64>, // Max storage per camera in MB
 
     #[serde(default)]
-    pub min_free_space_gb: Option<u64>, // Keep at least this much free on disk
+    pub min_free_space_mb: Option<u64>, // Keep at least this much free on disk in MB
 
     #[serde(default)]
     pub max_disk_usage_percent: Option<u8>, // Stop recording when disk is X% full
@@ -297,13 +297,13 @@ impl RetentionConfig {
         if self.enabled {
             // Ensure at least one retention method is specified
             if self.keep_hours.is_none()
-                && self.max_storage_gb.is_none()
-                && self.min_free_space_gb.is_none()
+                && self.max_storage_mb.is_none()
+                && self.min_free_space_mb.is_none()
                 && self.max_disk_usage_percent.is_none()
             {
                 return Err(crate::SecCamError::InvalidConfig {
                     field: "retention".to_string(),
-                    reason: "at least one retention method must be specified when enabled (keep_hours, max_storage_gb, min_free_space_gb, or max_disk_usage_percent)".to_string(),
+                    reason: "at least one retention method must be specified when enabled (keep_hours, max_storage_mb, min_free_space_mb, or max_disk_usage_percent)".to_string(),
                 });
             }
 

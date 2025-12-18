@@ -6,7 +6,6 @@ use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
 const STABLE_DURATION: Duration = Duration::from_secs(10);
-const HEALTH_CHECK_TIMEOUT: Duration = Duration::from_secs(60); // Force restart if no exit after 60s of disconnect
 
 /// Camera monitor that manages reconnection logic
 pub struct CameraMonitor {
@@ -100,7 +99,9 @@ impl CameraMonitor {
                         attempt = 0; // Reset local attempt counter
                     }
 
-                    // Monitor process until exit, timeout, or shutdown
+                    // Monitor process until exit or shutdown
+                    // FFmpeg runs indefinitely while recording - it will exit naturally
+                    // if the camera connection is lost or the stream ends
                     tokio::select! {
                         status = child.wait() => {
                             match status {
@@ -127,16 +128,6 @@ impl CameraMonitor {
                                     );
                                 }
                             }
-                        }
-                        _ = tokio::time::sleep(HEALTH_CHECK_TIMEOUT) => {
-                            // Health check timeout - FFmpeg might be stuck on dead connection
-                            warn!(
-                                camera = %self.camera_id,
-                                "Health check timeout - FFmpeg may be stuck, forcing restart"
-                            );
-                            // Force kill the stuck process
-                            let _ = self.stream.stop().await;
-                            // Continue to retry loop
                         }
                         _ = self.shutdown_token.cancelled() => {
                             info!(

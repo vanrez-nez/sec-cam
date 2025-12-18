@@ -35,8 +35,8 @@
       },
       "retention": {
         "enabled": true,
-        "max_storage_gb": 500,
-        "min_free_space_gb": 100,
+        "max_storage_mb": 512000,
+        "min_free_space_mb": 102400,
         "max_disk_usage_percent": 90,
         "check_interval": "1h"
       },

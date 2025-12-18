@@ -24,6 +24,10 @@ anyhow = { workspace = true }
 # Time (for stream.rs and other recorder-specific uses)
 chrono = { workspace = true }
 
+# Serialization
+serde = { workspace = true }
+serde_json = { workspace = true }
+
 # Concurrency (for metrics and other recorder-specific uses)
 parking_lot = "0.12"
 
@@ -47,8 +51,18 @@ signal-hook-tokio = { version = "0.3", features = ["futures-v0_3"] }
 uuid = { workspace = true }
 bytes = "1.9"               # Byte buffer utilities
 
+# Database for immediate indexing
+sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "chrono"], optional = true }
+
+# File system monitoring for auto-indexing
+notify = { version = "6.1", optional = true }
+
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.29", features = ["signal"] }
+
+[features]
+default = ["auto-index"]
+auto-index = ["sqlx", "notify"]
 
 [dev-dependencies]
 tempfile = "3.13"

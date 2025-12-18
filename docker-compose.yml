@@ -34,10 +34,13 @@ services:
       context: .
       dockerfile: crates/sec-cam-recorder/Dockerfile
     container_name: sec-cam-recorder
+    environment:
+      - DATABASE_URL=sqlite:///app/data/sec-cam-api.db
     volumes:
       - ./config.json:/app/config.json:ro
       - ./recordings:/app/recordings
       - ./logs:/app/logs
+      - api-data:/app/data  # Share database with API
     network_mode: host
     restart: unless-stopped
 
