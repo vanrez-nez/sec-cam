@@ -1,0 +1,14 @@
+/* Dark Theme */
+[data-theme="dark"] {
+  --theme-primary: #0d6efd;
+  --theme-secondary: #6c757d;
+  --theme-background: #1a1a1a;
+  --theme-surface: #2d2d2d;
+  --theme-text-primary: #f8f9fa;
+  --theme-text-secondary: #adb5bd;
+  --theme-border: #495057;
+  --theme-success: #198754;
+  --theme-warning: #ffc107;
+  --theme-error: #dc3545;
+  --theme-info: #0dcaf0;
+}

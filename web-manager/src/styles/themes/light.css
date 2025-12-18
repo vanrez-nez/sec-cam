@@ -1,0 +1,14 @@
+/* Light Theme */
+[data-theme="light"] {
+  --theme-primary: #007bff;
+  --theme-secondary: #6c757d;
+  --theme-background: #ffffff;
+  --theme-surface: #f8f9fa;
+  --theme-text-primary: #212529;
+  --theme-text-secondary: #6c757d;
+  --theme-border: #dee2e6;
+  --theme-success: #28a745;
+  --theme-warning: #ffc107;
+  --theme-error: #dc3545;
+  --theme-info: #17a2b8;
+}
