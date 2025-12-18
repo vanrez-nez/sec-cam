@@ -2,7 +2,8 @@ use chrono::Utc;
 use sqlx::{Row, SqlitePool};
 
 use super::models::{
-    CameraStatus, NewRecording, PaginatedRecordings, Recording, RecordingFilter, StreamSession,
+    CameraStatus, ExportFilter, ExportJob, ExportJobResponse, NewRecording, PaginatedExports,
+    PaginatedRecordings, Recording, RecordingFilter, StreamSession,
 };
 
 /// Recording queries
@@ -284,6 +285,250 @@ impl StreamSession {
 
         sqlx::query_as::<_, StreamSession>(
             "SELECT * FROM stream_sessions WHERE last_access < ?",
+        )
+        .bind(cutoff)
+        .fetch_all(pool)
+        .await
+    }
+}
+
+/// Export job queries
+impl ExportJob {
+    /// Insert new export job
+    pub async fn insert(
+        pool: &SqlitePool,
+        job_id: String,
+        camera_id: String,
+        start_time: chrono::DateTime<Utc>,
+        end_time: chrono::DateTime<Utc>,
+        output_format: String,
+        resolution: Option<String>,
+        speed_factor: f64,
+    ) -> sqlx::Result<String> {
+        let created_at = Utc::now();
+        let expires_at = created_at + chrono::Duration::hours(24);
+
+        sqlx::query(
+            r#"
+            INSERT INTO export_jobs (
+                job_id, camera_id, start_time, end_time,
+                output_format, resolution, speed_factor,
+                status, progress_percent,
+                created_at, expires_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?)
+            "#,
+        )
+        .bind(&job_id)
+        .bind(&camera_id)
+        .bind(start_time)
+        .bind(end_time)
+        .bind(&output_format)
+        .bind(&resolution)
+        .bind(speed_factor)
+        .bind(created_at)
+        .bind(expires_at)
+        .execute(pool)
+        .await?;
+
+        Ok(job_id)
+    }
+
+    /// Find export job by job_id
+    pub async fn find_by_job_id(
+        pool: &SqlitePool,
+        job_id: &str,
+    ) -> sqlx::Result<Option<ExportJob>> {
+        sqlx::query_as::<_, ExportJob>("SELECT * FROM export_jobs WHERE job_id = ?")
+            .bind(job_id)
+            .fetch_optional(pool)
+            .await
+    }
+
+    /// List export jobs with filtering and pagination
+    pub async fn list(
+        pool: &SqlitePool,
+        filter: &ExportFilter,
+    ) -> sqlx::Result<PaginatedExports> {
+        let mut where_clauses = vec![];
+        let mut params: Vec<String> = vec![];
+
+        // Build WHERE clause
+        if let Some(camera_id) = &filter.camera_id {
+            where_clauses.push("camera_id = ?");
+            params.push(camera_id.clone());
+        }
+        if let Some(status) = &filter.status {
+            where_clauses.push("status = ?");
+            params.push(status.clone());
+        }
+
+        let where_sql = if where_clauses.is_empty() {
+            String::new()
+        } else {
+            format!("WHERE {}", where_clauses.join(" AND "))
+        };
+
+        // Count total records
+        let count_sql = format!("SELECT COUNT(*) FROM export_jobs {}", where_sql);
+        let mut count_query = sqlx::query(&count_sql);
+        for param in &params {
+            count_query = count_query.bind(param);
+        }
+        let total: i64 = count_query.fetch_one(pool).await?.get(0);
+
+        // Pagination
+        let page = filter.page.unwrap_or(1).max(1);
+        let per_page = filter.per_page.unwrap_or(50).min(1000);
+        let offset = (page - 1) * per_page;
+
+        // Fetch records
+        let fetch_sql = format!(
+            "SELECT * FROM export_jobs {} ORDER BY created_at DESC LIMIT ? OFFSET ?",
+            where_sql
+        );
+        let mut fetch_query = sqlx::query_as::<_, ExportJob>(&fetch_sql);
+        for param in &params {
+            fetch_query = fetch_query.bind(param);
+        }
+        fetch_query = fetch_query.bind(per_page as i64).bind(offset as i64);
+
+        let jobs = fetch_query.fetch_all(pool).await?;
+        let exports: Vec<ExportJobResponse> = jobs.into_iter().map(|j| j.into()).collect();
+
+        let total_pages = ((total as f64) / (per_page as f64)).ceil() as u32;
+
+        Ok(PaginatedExports {
+            exports,
+            total,
+            page,
+            per_page,
+            total_pages,
+        })
+    }
+
+    /// Update export job status
+    pub async fn update_status(
+        pool: &SqlitePool,
+        job_id: &str,
+        status: &str,
+    ) -> sqlx::Result<()> {
+        sqlx::query("UPDATE export_jobs SET status = ? WHERE job_id = ?")
+            .bind(status)
+            .bind(job_id)
+            .execute(pool)
+            .await?;
+
+        Ok(())
+    }
+
+    /// Update export job progress
+    pub async fn update_progress(
+        pool: &SqlitePool,
+        job_id: &str,
+        progress_percent: i64,
+    ) -> sqlx::Result<()> {
+        sqlx::query("UPDATE export_jobs SET progress_percent = ? WHERE job_id = ?")
+            .bind(progress_percent)
+            .bind(job_id)
+            .execute(pool)
+            .await?;
+
+        Ok(())
+    }
+
+    /// Update FFmpeg process ID
+    pub async fn update_pid(pool: &SqlitePool, job_id: &str, pid: i64) -> sqlx::Result<()> {
+        sqlx::query("UPDATE export_jobs SET ffmpeg_pid = ? WHERE job_id = ?")
+            .bind(pid)
+            .bind(job_id)
+            .execute(pool)
+            .await?;
+
+        Ok(())
+    }
+
+    /// Mark export job as completed
+    pub async fn complete(
+        pool: &SqlitePool,
+        job_id: &str,
+        output_path: &str,
+        output_size_bytes: i64,
+    ) -> sqlx::Result<()> {
+        sqlx::query(
+            r#"
+            UPDATE export_jobs
+            SET status = 'completed',
+                progress_percent = 100,
+                output_path = ?,
+                output_size_bytes = ?,
+                completed_at = ?
+            WHERE job_id = ?
+            "#,
+        )
+        .bind(output_path)
+        .bind(output_size_bytes)
+        .bind(Utc::now())
+        .bind(job_id)
+        .execute(pool)
+        .await?;
+
+        Ok(())
+    }
+
+    /// Mark export job as failed
+    pub async fn fail(pool: &SqlitePool, job_id: &str, error_message: &str) -> sqlx::Result<()> {
+        sqlx::query(
+            r#"
+            UPDATE export_jobs
+            SET status = 'failed',
+                error_message = ?,
+                completed_at = ?
+            WHERE job_id = ?
+            "#,
+        )
+        .bind(error_message)
+        .bind(Utc::now())
+        .bind(job_id)
+        .execute(pool)
+        .await?;
+
+        Ok(())
+    }
+
+    /// Delete export job
+    pub async fn delete(pool: &SqlitePool, job_id: &str) -> sqlx::Result<bool> {
+        let result = sqlx::query("DELETE FROM export_jobs WHERE job_id = ?")
+            .bind(job_id)
+            .execute(pool)
+            .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Find jobs that are expired (for cleanup)
+    pub async fn find_expired(pool: &SqlitePool) -> sqlx::Result<Vec<ExportJob>> {
+        sqlx::query_as::<_, ExportJob>(
+            r#"
+            SELECT * FROM export_jobs
+            WHERE expires_at < ?
+              AND status IN ('completed', 'failed', 'cancelled')
+            "#,
+        )
+        .bind(Utc::now())
+        .fetch_all(pool)
+        .await
+    }
+
+    /// Find jobs stuck in processing (for cleanup)
+    pub async fn find_stale(pool: &SqlitePool, timeout_hours: i64) -> sqlx::Result<Vec<ExportJob>> {
+        let cutoff = Utc::now() - chrono::Duration::hours(timeout_hours);
+
+        sqlx::query_as::<_, ExportJob>(
+            r#"
+            SELECT * FROM export_jobs
+            WHERE status = 'processing'
+              AND started_at < ?
+            "#,
         )
         .bind(cutoff)
         .fetch_all(pool)

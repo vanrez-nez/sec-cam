@@ -91,7 +91,19 @@ pub struct RetentionConfig {
     #[serde(default = "default_true")]
     pub enabled: bool,
 
-    pub keep_hours: u64,
+    // Time-based retention (optional)
+    #[serde(default)]
+    pub keep_hours: Option<u64>,
+
+    // Storage-based retention (optional)
+    #[serde(default)]
+    pub max_storage_gb: Option<u64>, // Max storage per camera in GB
+
+    #[serde(default)]
+    pub min_free_space_gb: Option<u64>, // Keep at least this much free on disk
+
+    #[serde(default)]
+    pub max_disk_usage_percent: Option<u8>, // Stop recording when disk is X% full
 
     #[serde(default = "default_check_interval")]
     pub check_interval: String, // e.g., "1h"
@@ -279,6 +291,38 @@ impl RetentionConfig {
             }
         })
     }
+
+    /// Validate retention configuration
+    pub fn validate(&self) -> crate::Result<()> {
+        if self.enabled {
+            // Ensure at least one retention method is specified
+            if self.keep_hours.is_none()
+                && self.max_storage_gb.is_none()
+                && self.min_free_space_gb.is_none()
+                && self.max_disk_usage_percent.is_none()
+            {
+                return Err(crate::SecCamError::InvalidConfig {
+                    field: "retention".to_string(),
+                    reason: "at least one retention method must be specified when enabled (keep_hours, max_storage_gb, min_free_space_gb, or max_disk_usage_percent)".to_string(),
+                });
+            }
+
+            // Validate max_disk_usage_percent is within valid range (1-100)
+            if let Some(percent) = self.max_disk_usage_percent {
+                if percent == 0 || percent > 100 {
+                    return Err(crate::SecCamError::InvalidConfig {
+                        field: "retention.max_disk_usage_percent".to_string(),
+                        reason: "must be between 1 and 100".to_string(),
+                    });
+                }
+            }
+        }
+
+        // Validate check_interval format
+        self.parse_check_interval()?;
+
+        Ok(())
+    }
 }
 
 impl CameraConfig {
@@ -313,7 +357,7 @@ impl CameraConfig {
         self.preview.parse_resolution()?;
 
         // Validate retention config
-        self.retention.parse_check_interval()?;
+        self.retention.validate()?;
 
         Ok(())
     }

@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # MediaMTX - RTSP server for testing
   mediamtx:
@@ -37,7 +35,7 @@ services:
       dockerfile: crates/sec-cam-recorder/Dockerfile
     container_name: sec-cam-recorder
     volumes:
-      - ./config.test.json:/app/config.json:ro
+      - ./config.json:/app/config.json:ro
       - ./recordings:/app/recordings
       - ./logs:/app/logs
     network_mode: host
@@ -50,14 +48,16 @@ services:
       dockerfile: crates/sec-cam-api/Dockerfile
     container_name: sec-cam-api
     environment:
+      - CONFIG_PATH=/app/config.json
       - DATABASE_URL=sqlite:///app/data/sec-cam-api.db
       - HOST=0.0.0.0
       - PORT=8080
     volumes:
+      - ./config.json:/app/config.json:ro
       - ./recordings:/app/recordings:ro
       - api-data:/app/data
     ports:
-      - "8080:8080"
+      - "4040:8080"
     networks:
       - seccam-network
     restart: unless-stopped

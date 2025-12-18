@@ -49,49 +49,74 @@ pub async fn init_database(database_url: &str) -> anyhow::Result<SqlitePool> {
 async fn run_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
     info!("Running database migrations");
 
-    // Check if tables already exist
-    let table_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='recordings'",
-    )
-    .fetch_one(pool)
-    .await?;
+    // List of migrations to run
+    let migrations = vec![
+        ("001_initial.sql", include_str!("../../migrations/001_initial.sql")),
+        ("002_export_jobs.sql", include_str!("../../migrations/002_export_jobs.sql")),
+    ];
 
-    if table_count > 0 {
-        info!("Tables already exist, skipping migrations");
-        return Ok(());
+    for (name, migration_sql) in migrations {
+        // Check if this migration needs to run by checking for a table it creates
+        let should_run = match name {
+            "001_initial.sql" => {
+                let count: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='recordings'",
+                )
+                .fetch_one(pool)
+                .await?;
+                count == 0
+            }
+            "002_export_jobs.sql" => {
+                let count: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='export_jobs'",
+                )
+                .fetch_one(pool)
+                .await?;
+                count == 0
+            }
+            _ => false,
+        };
+
+        if !should_run {
+            info!("Migration {} already applied, skipping", name);
+            continue;
+        }
+
+        info!("Running migration: {}", name);
+
+        // Execute all statements in a transaction
+        let mut tx = pool.begin().await?;
+
+        // Parse SQL statements properly
+        // Remove comments and split on semicolons
+        let cleaned_sql: String = migration_sql
+            .lines()
+            .filter(|line| !line.trim().starts_with("--") && !line.trim().is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        let statements: Vec<&str> = cleaned_sql
+            .split(';')
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+
+        for (idx, statement) in statements.iter().enumerate() {
+            info!(
+                "Executing migration {} statement {} of {}",
+                name,
+                idx + 1,
+                statements.len()
+            );
+            sqlx::query(statement).execute(&mut *tx).await?;
+        }
+
+        tx.commit().await?;
+
+        info!("Migration {} completed successfully", name);
     }
 
-    info!("Creating database schema...");
-
-    // For now, we'll read and execute the migration file directly
-    // In the future, consider using sqlx-cli for migrations
-    let migration_sql = include_str!("../../migrations/001_initial.sql");
-
-    // Execute all statements in a transaction
-    let mut tx = pool.begin().await?;
-
-    // Parse SQL statements properly
-    // Remove comments and split on semicolons
-    let cleaned_sql: String = migration_sql
-        .lines()
-        .filter(|line| !line.trim().starts_with("--") && !line.trim().is_empty())
-        .collect::<Vec<_>>()
-        .join("\n");
-
-    let statements: Vec<&str> = cleaned_sql
-        .split(';')
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-        .collect();
-
-    for (idx, statement) in statements.iter().enumerate() {
-        info!("Executing migration statement {} of {}", idx + 1, statements.len());
-        sqlx::query(statement).execute(&mut *tx).await?;
-    }
-
-    tx.commit().await?;
-
-    info!("Migrations completed successfully");
+    info!("All migrations completed");
 
     Ok(())
 }

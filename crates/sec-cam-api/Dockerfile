@@ -1,7 +1,7 @@
 # Dockerfile for API service
 # Build from workspace root context: docker build -f crates/sec-cam-api/Dockerfile .
 
-FROM rust:1.83-slim as builder
+FROM rust:1.85-slim as builder
 
 # Install build dependencies
 RUN apt-get update && apt-get install -y \

@@ -1,4 +1,3 @@
-// Health monitor - to be implemented
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub struct HealthMonitor {
@@ -14,15 +13,35 @@ impl HealthMonitor {
         }
     }
 
-    pub fn record_restart(&self) -> crate::Result<()> {
+    /// Check if can retry (before attempting restart)
+    pub fn can_retry(&self) -> bool {
+        self.restart_count.load(Ordering::Relaxed) < self.max_restarts
+    }
+
+    /// Record a restart attempt
+    /// Returns Ok if under limit, Err if exceeded
+    pub fn record_restart(&self, camera_id: &str) -> crate::Result<()> {
         let count = self.restart_count.fetch_add(1, Ordering::Relaxed) + 1;
         if count > self.max_restarts {
-            Err(crate::SecCamError::MaxRestartsExceeded("camera".to_string()))
+            Err(crate::SecCamError::MaxRestartsExceeded(
+                camera_id.to_string(),
+            ))
         } else {
             Ok(())
         }
     }
 
+    /// Record successful stable connection (reset counter)
+    pub fn record_success(&self) {
+        self.restart_count.store(0, Ordering::Relaxed);
+    }
+
+    /// Get current restart count
+    pub fn get_restart_count(&self) -> usize {
+        self.restart_count.load(Ordering::Relaxed)
+    }
+
+    /// Reset all state
     pub fn reset(&self) {
         self.restart_count.store(0, Ordering::Relaxed);
     }

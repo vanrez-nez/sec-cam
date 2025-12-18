@@ -107,8 +107,8 @@ docker-compose up -d mediamtx
 
 2. Point your real camera's RTSP stream to record:
 ```bash
-# Edit config.test.json
-nano config.test.json
+# Edit config.json
+nano config.json
 # Change rtsp_url to your camera's URL
 
 # Start sec-cam

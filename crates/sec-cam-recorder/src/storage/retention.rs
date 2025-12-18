@@ -2,6 +2,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+// Placeholder until retention cleanup is implemented; keep fields for future logic.
+#[allow(dead_code)]
 pub struct RetentionManager {
     base_path: PathBuf,
     retention_hours: u64,

@@ -17,9 +17,9 @@
       "id": "camera-01",
       "name": "Front Door",
       "enabled": true,
-      "rtsp_url": "rtsp://192.168.1.90:554/stream1",
-      "username": "vanrez",
-      "password": "Chill2AmendablePointlessPlatonic",
+      "rtsp_url": "rtsp://192.168.1.100:554/stream1",
+      "username": "admin",
+      "password": "your-camera-password",
       "recording": {
         "enabled": true,
         "split_method": "time",
@@ -35,7 +35,9 @@
       },
       "retention": {
         "enabled": true,
-        "keep_hours": 168,
+        "max_storage_gb": 500,
+        "min_free_space_gb": 100,
+        "max_disk_usage_percent": 90,
         "check_interval": "1h"
       },
       "reconnect": {
@@ -49,9 +51,9 @@
       "id": "camera-02",
       "name": "Backyard",
       "enabled": false,
-      "rtsp_url": "rtsp://192.168.1.91:554/stream1",
+      "rtsp_url": "rtsp://192.168.1.101:554/stream1",
       "username": "admin",
-      "password": "password123",
+      "password": "your-camera-password",
       "recording": {
         "enabled": true,
         "split_method": "size",

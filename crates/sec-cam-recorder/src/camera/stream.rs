@@ -75,17 +75,27 @@ impl RtspStream {
             .arg("warning")
             .arg("-rtsp_transport")
             .arg("tcp") // TCP is more reliable than UDP
+            // Some cameras emit irregular/missing PTS; generate stable PTS from wallclock to avoid per-second jitter in recordings.
+            .arg("-fflags")
+            .arg("+genpts")
+            .arg("-use_wallclock_as_timestamps")
+            .arg("1")
             .arg("-i")
             .arg(&rtsp_url);
 
         // Handle video and audio codecs separately
         if self.camera_config.recording.codec == "copy" {
             // Copy video but transcode audio to AAC for MP4 compatibility
+            // Use 32k bitrate appropriate for 8000 Hz telephony-quality audio
             cmd.arg("-c:v").arg("copy")
                .arg("-c:a").arg("aac")
-               .arg("-b:a").arg("128k"); // Audio bitrate
+               .arg("-b:a").arg("32k") // 32k is appropriate for 8000 Hz mono audio
+               .arg("-map").arg("0:v:0") // Map first video stream
+               .arg("-map").arg("0:a:0?"); // Map first audio stream if exists
         } else {
-            cmd.arg("-c").arg(&self.camera_config.recording.codec);
+            cmd.arg("-c").arg(&self.camera_config.recording.codec)
+               .arg("-map").arg("0:v:0")
+               .arg("-map").arg("0:a:0?");
         }
 
         cmd.arg("-f")
@@ -103,11 +113,21 @@ impl RtspStream {
                 );
             }
             SplitMethod::Size(size_bytes) => {
-                cmd.arg("-segment_size").arg(size_bytes.to_string());
+                // FFmpeg's segment muxer does not support size-based rotation; approximate by time.
+                // Use an 8 Mbps heuristic (~1_000_000 bytes/s) to derive a segment_time.
+                let approx_secs = (size_bytes / 1_000_000).max(10);
+                cmd.arg("-segment_time").arg(approx_secs.to_string());
+                warn!(
+                    camera = %self.camera_config.id,
+                    split_size_bytes = size_bytes,
+                    approx_time_secs = approx_secs,
+                    "FFmpeg segment muxer lacks size-based rotation; using time-based split to approximate target size"
+                );
                 debug!(
                     camera = %self.camera_config.id,
                     split_size_bytes = size_bytes,
-                    "Configured size-based splitting"
+                    approx_time_secs = approx_secs,
+                    "Configured approximate size-based splitting via time"
                 );
             }
         }
@@ -148,6 +168,15 @@ impl RtspStream {
 
                 while let Ok(Some(line)) = lines.next_line().await {
                     if !line.trim().is_empty() {
+                        // Filter out common non-critical FFmpeg timestamp warnings
+                        // These are automatically corrected by FFmpeg and clutter logs
+                        if line.contains("Non-monoton") // Catches both "Non-monotonous" and "Non-monotonic"
+                            || line.contains("Queue input is backward in time")
+                            || line.contains("Timestamps are unset in a packet") {
+                            continue;
+                        }
+
+                        // Log other FFmpeg messages
                         debug!(camera = %camera_id, ffmpeg_stderr = %line);
                     }
                 }
@@ -214,8 +243,53 @@ impl RtspStream {
     }
 
     /// Check if the stream is currently running
-    pub fn is_running(&self) -> bool {
-        self.ffmpeg_process.is_some()
+    pub fn is_running(&mut self) -> bool {
+        if let Some(child) = &mut self.ffmpeg_process {
+            match child.try_wait() {
+                Ok(Some(_)) => {
+                    // Process has exited
+                    self.ffmpeg_process = None;
+                    false
+                }
+                Ok(None) => true, // Still running
+                Err(_) => {
+                    self.ffmpeg_process = None;
+                    false
+                }
+            }
+        } else {
+            false
+        }
+    }
+
+    /// Get mutable reference to child process for monitoring
+    pub fn get_child_mut(&mut self) -> Option<&mut Child> {
+        self.ffmpeg_process.as_mut()
+    }
+
+    /// Check if exit status indicates a recoverable error
+    pub fn is_recoverable_exit(status: &std::process::ExitStatus) -> bool {
+        match status.code() {
+            Some(0) => false, // Graceful exit (SIGTERM from us), don't retry
+            Some(_) => true,  // Error exit code, retry
+            None => {
+                // Process terminated by signal
+                #[cfg(unix)]
+                {
+                    use std::os::unix::process::ExitStatusExt;
+                    // Don't retry if killed by SIGTERM (our graceful shutdown)
+                    if let Some(signal) = status.signal() {
+                        signal != 15 // SIGTERM = 15
+                    } else {
+                        true
+                    }
+                }
+                #[cfg(not(unix))]
+                {
+                    true // On non-Unix, assume recoverable
+                }
+            }
+        }
     }
 
     /// Get the camera ID
