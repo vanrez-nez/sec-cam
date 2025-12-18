@@ -2,6 +2,7 @@ import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { CameraWithStatus } from '../types/camera';
 import './camera-card';
+import './base/base-loader';
 
 @customElement('camera-grid')
 export class CameraGrid extends LitElement {
@@ -81,7 +82,7 @@ export class CameraGrid extends LitElement {
       return html`
         <div class="container">
           <div class="loading-state">
-            <div class="spinner"></div>
+            <base-loader size="lg"></base-loader>
           </div>
         </div>
       `;

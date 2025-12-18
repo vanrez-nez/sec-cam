@@ -1,5 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import './base-loader';
 
 @customElement('base-button')
 export class BaseButton extends LitElement {
@@ -104,21 +105,6 @@ export class BaseButton extends LitElement {
       opacity: 0.5;
       cursor: not-allowed;
     }
-
-    .spinner {
-      width: 16px;
-      height: 16px;
-      border: 2px solid currentColor;
-      border-top-color: transparent;
-      border-radius: var(--radius-full);
-      animation: spin 0.8s linear infinite;
-    }
-
-    @keyframes spin {
-      to {
-        transform: rotate(360deg);
-      }
-    }
   `;
 
   private handleClick(e: Event) {
@@ -142,7 +128,7 @@ export class BaseButton extends LitElement {
         ?disabled="${this.disabled || this.loading}"
         @click="${this.handleClick}"
       >
-        ${this.loading ? html`<div class="spinner"></div>` : ''}
+        ${this.loading ? html`<base-loader size="sm"></base-loader>` : ''}
         <slot></slot>
       </button>
     `;
