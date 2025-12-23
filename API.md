@@ -105,9 +105,217 @@ curl http://localhost:8080/api/v1/cameras
 
 ## Authentication
 
-**Current Version:** No authentication required.
+**Current Version:** JWT-based authentication with RBAC (Role-Based Access Control)
 
-All endpoints are publicly accessible. Authentication will be added in future versions.
+The API implements secure JWT authentication with two user roles:
+- **Admin**: Full access to all endpoints (cameras, config, recordings, exports)
+- **Viewer**: Read-only access to recordings and exports
+
+### Quick Start
+
+**1. Generate JWT Secret**
+```bash
+# Generate a secure random secret
+cargo run --bin sec-cam-api generate-secret
+# Output: JWT_SECRET=<base64-encoded-secret>
+# Add this to your .env file
+```
+
+**2. Create Initial Admin User**
+```bash
+# Create admin user (interactive)
+JWT_SECRET=<your-secret> cargo run --bin sec-cam-api create-user
+
+# Or with parameters
+JWT_SECRET=<your-secret> cargo run --bin sec-cam-api create-user \
+  --username admin \
+  --role admin \
+  --token-expiration 24
+```
+
+**3. Login to Get Token**
+```bash
+# Login endpoint (no authentication required)
+curl -X POST "http://localhost:8080/api/v1/auth/login" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "admin",
+    "password": "your-password"
+  }'
+
+# Response:
+{
+  "token": "eyJ0eXAiOiJKV1QiLCJhbGc...",
+  "token_type": "Bearer",
+  "expires_in": 86400,
+  "user": {
+    "username": "admin",
+    "role": "admin",
+    "created_at": "2025-12-19T10:00:00Z",
+    "last_login": "2025-12-19T10:00:00Z"
+  }
+}
+```
+
+**4. Use Token in Requests**
+```bash
+# Include token in Authorization header
+curl "http://localhost:8080/api/v1/cameras" \
+  -H "Authorization: Bearer eyJ0eXAiOiJKV1QiLCJhbGc..."
+```
+
+### User Management CLI
+
+**List All Users**
+```bash
+JWT_SECRET=<your-secret> cargo run --bin sec-cam-api list-users
+```
+
+**Create User**
+```bash
+# Interactive mode
+JWT_SECRET=<your-secret> cargo run --bin sec-cam-api create-user
+
+# With parameters
+JWT_SECRET=<your-secret> cargo run --bin sec-cam-api create-user \
+  --username viewer1 \
+  --role viewer \
+  --token-expiration 168  # 7 days
+```
+
+**Renew User Token Expiration**
+```bash
+JWT_SECRET=<your-secret> cargo run --bin sec-cam-api renew-user \
+  --username admin \
+  --token-expiration 48  # 48 hours
+```
+
+**Revoke User Access**
+```bash
+JWT_SECRET=<your-secret> cargo run --bin sec-cam-api revoke-user \
+  --username viewer1
+```
+
+### Authentication Endpoints
+
+#### `POST /api/v1/auth/login`
+
+Authenticate user and receive JWT token.
+
+**Request Body:**
+```json
+{
+  "username": "admin",
+  "password": "your-password"
+}
+```
+
+**Response (200 OK):**
+```json
+{
+  "token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...",
+  "token_type": "Bearer",
+  "expires_in": 86400,
+  "user": {
+    "username": "admin",
+    "role": "admin",
+    "created_at": "2025-12-19T10:00:00Z",
+    "last_login": "2025-12-19T10:00:00Z"
+  }
+}
+```
+
+**Error Responses:**
+- `401 Unauthorized` - Invalid credentials or disabled account
+  ```json
+  {
+    "error": "Unauthorized: Invalid username or password"
+  }
+  ```
+
+### Token Format
+
+JWT tokens contain the following claims:
+```json
+{
+  "sub": "admin",           // Username
+  "role": "admin",          // User role (admin/viewer)
+  "exp": 1734429600,        // Expiration timestamp
+  "iat": 1734343200,        // Issued at timestamp
+  "nbf": 1734343200         // Not before timestamp
+}
+```
+
+### Role-Based Access Control
+
+**Public Endpoints** (no authentication):
+- `GET /health` - Health check
+- `POST /api/v1/auth/login` - Login
+
+**Authenticated Endpoints** (admin + viewer):
+- `GET /api/v1/recordings/*` - View recordings
+- `POST /api/v1/exports` - Create exports
+- `GET /api/v1/exports/*` - View and download exports
+- `DELETE /api/v1/exports/:job_id` - Cancel own exports
+
+**Admin-Only Endpoints**:
+- `GET /api/v1/cameras/*` - View cameras
+- `POST /api/v1/cameras` - Create cameras
+- `PUT /api/v1/cameras/:id` - Update cameras
+- `DELETE /api/v1/cameras/:id` - Delete cameras
+- `POST /api/v1/cameras/:id/enable` - Enable cameras
+- `POST /api/v1/cameras/:id/disable` - Disable cameras
+- `GET /api/v1/config/*` - View configuration
+- `PUT /api/v1/config/*` - Update configuration
+
+### Security Features
+
+**Password Hashing:**
+- Algorithm: Argon2id (Password Hashing Competition winner)
+- Default parameters: memory=19456 KB, iterations=2, parallelism=1
+- Automatic salt generation per user
+
+**Token Security:**
+- Algorithm: HS256 (HMAC-SHA256)
+- Per-user configurable expiration (1-720 hours)
+- Tokens include issued-at and not-before claims
+- Secret key must be 32+ characters (base64-encoded)
+
+**Best Practices:**
+- Store `JWT_SECRET` in environment variables, never in code
+- Use HTTPS in production to protect tokens in transit
+- Implement token refresh mechanism for long-running sessions
+- Regularly rotate JWT secrets
+- Use strong passwords (8+ characters, mixed case, numbers, symbols)
+
+### Environment Variables
+
+```bash
+# Required for authentication
+JWT_SECRET=<base64-encoded-secret>  # Generate with: generate-secret command
+
+# Optional database location
+DATABASE_URL=sqlite://./sec-cam-api.db
+```
+
+### Migration from Unauthenticated
+
+If upgrading from a version without authentication:
+
+1. Generate JWT secret: `cargo run --bin sec-cam-api generate-secret`
+2. Add `JWT_SECRET` to environment
+3. Create initial admin user: `cargo run --bin sec-cam-api create-user`
+4. Update API clients to include `Authorization: Bearer <token>` header
+5. Implement login flow in frontend applications
+
+### Frontend Integration
+
+See [web-manager/README.md](./web-manager/README.md) for details on the web UI authentication implementation, including:
+- Login component with password visibility toggle
+- JWT token storage in sessionStorage
+- Automatic token validation
+- Session expiry handling with toast notifications
+- Client-side rate limiting
 
 ---
 

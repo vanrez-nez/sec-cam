@@ -2,11 +2,14 @@ import { LitElement, html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import type { CameraWithStatus } from '../types/camera';
 import { MOCK_CAMERAS } from '../utils/mock-data';
+import { authService } from '../services/auth-service';
+import { showToast } from '../utils/toast-manager';
 import './app-header';
 import './app-sidebar';
 import './login-view';
 import './camera-grid';
 import './camera-detail';
+import './base/toast-container';
 
 type ViewType = 'login' | 'cameras' | 'detail';
 
@@ -45,23 +48,37 @@ export class AppRoot extends LitElement {
     // Load mock cameras for testing
     this.cameras = MOCK_CAMERAS;
 
-    // Check if user is already authenticated in this session
-    const isAuth = sessionStorage.getItem('isAuthenticated');
-    if (isAuth === 'true') {
+    // Check if user is already authenticated
+    if (authService.isAuthenticated()) {
       this.isAuthenticated = true;
       this.currentView = 'cameras';
     }
+
+    // Listen for session expiry from API client
+    window.addEventListener('auth:session-expired', this.handleSessionExpired);
   }
 
-  private handleLogin(e: CustomEvent) {
-    const { username } = e.detail;
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener('auth:session-expired', this.handleSessionExpired);
+  }
 
-    // Simple mock authentication - just check if username is not empty
-    if (username) {
+  private handleSessionExpired = () => {
+    showToast({
+      variant: 'warning',
+      message: 'Your session has expired. Please log in again.',
+      duration: 5000,
+    });
+    this.handleLogout();
+  };
+
+  private handleLogin(e: CustomEvent) {
+    const { token, user } = e.detail;
+
+    // User successfully logged in with JWT
+    if (token && user) {
       this.isAuthenticated = true;
       this.currentView = 'cameras';
-      // Save authentication state to session storage
-      sessionStorage.setItem('isAuthenticated', 'true');
     }
   }
 
@@ -70,8 +87,8 @@ export class AppRoot extends LitElement {
     this.currentView = 'login';
     this.sidebarOpen = false;
     this.selectedCamera = undefined;
-    // Clear authentication state from session storage
-    sessionStorage.removeItem('isAuthenticated');
+    // Use auth service to clear authentication
+    authService.logout();
   }
 
   private handleMenuToggle() {
@@ -94,7 +111,7 @@ export class AppRoot extends LitElement {
 
   private renderView() {
     if (!this.isAuthenticated) {
-      return html`<login-view @login-submit="${this.handleLogin}"></login-view>`;
+      return html`<login-view @login-success="${this.handleLogin}"></login-view>`;
     }
 
     switch (this.currentView) {
@@ -124,6 +141,8 @@ export class AppRoot extends LitElement {
   render() {
     return html`
       <div class="app">
+        <toast-container></toast-container>
+
         ${this.isAuthenticated
           ? html`
               <app-header @menu-toggle="${this.handleMenuToggle}"></app-header>

@@ -44,6 +44,7 @@ export class BaseInput extends LitElement {
       border-radius: var(--radius-md);
       transition: all var(--transition-fast);
       outline: none;
+      box-sizing: border-box;
     }
 
     input:focus {

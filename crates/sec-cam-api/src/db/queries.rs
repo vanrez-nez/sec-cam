@@ -2,8 +2,8 @@ use chrono::Utc;
 use sqlx::{Row, SqlitePool};
 
 use super::models::{
-    CameraStatus, ExportFilter, ExportJob, ExportJobResponse, NewRecording, PaginatedExports,
-    PaginatedRecordings, Recording, RecordingFilter, StreamSession,
+    CameraStatus, ExportFilter, ExportJob, ExportJobResponse, NewRecording, NewUser,
+    PaginatedExports, PaginatedRecordings, Recording, RecordingFilter, StreamSession, User,
 };
 
 /// Recording queries
@@ -533,5 +533,111 @@ impl ExportJob {
         .bind(cutoff)
         .fetch_all(pool)
         .await
+    }
+}
+
+// ===== User Authentication Queries =====
+
+impl User {
+    /// Find user by username (for authentication)
+    pub async fn find_by_username(
+        pool: &SqlitePool,
+        username: &str,
+    ) -> sqlx::Result<Option<User>> {
+        sqlx::query_as::<_, User>("SELECT * FROM users WHERE username = ? AND active = 1")
+            .bind(username)
+            .fetch_optional(pool)
+            .await
+    }
+
+    /// Find user by ID
+    pub async fn find_by_id(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<User>> {
+        sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = ?")
+            .bind(id)
+            .fetch_optional(pool)
+            .await
+    }
+
+    /// List all users (for CLI)
+    pub async fn list_all(pool: &SqlitePool) -> sqlx::Result<Vec<User>> {
+        sqlx::query_as::<_, User>("SELECT * FROM users ORDER BY username")
+            .fetch_all(pool)
+            .await
+    }
+
+    /// Insert new user
+    pub async fn insert(pool: &SqlitePool, user: NewUser) -> sqlx::Result<i64> {
+        let now = Utc::now();
+
+        let result = sqlx::query(
+            r#"
+            INSERT INTO users (
+                username, password_hash, role, token_expiration_hours,
+                created_at, updated_at, active
+            ) VALUES (?, ?, ?, ?, ?, ?, 1)
+            "#,
+        )
+        .bind(&user.username)
+        .bind(&user.password_hash)
+        .bind(&user.role)
+        .bind(user.token_expiration_hours)
+        .bind(now)
+        .bind(now)
+        .execute(pool)
+        .await?;
+
+        Ok(result.last_insert_rowid())
+    }
+
+    /// Update user password
+    pub async fn update_password(
+        pool: &SqlitePool,
+        username: &str,
+        new_password_hash: &str,
+    ) -> sqlx::Result<bool> {
+        let result = sqlx::query(
+            "UPDATE users SET password_hash = ?, updated_at = ? WHERE username = ?",
+        )
+        .bind(new_password_hash)
+        .bind(Utc::now())
+        .bind(username)
+        .execute(pool)
+        .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Update last login timestamp
+    pub async fn update_last_login(pool: &SqlitePool, username: &str) -> sqlx::Result<()> {
+        sqlx::query("UPDATE users SET last_login = ? WHERE username = ?")
+            .bind(Utc::now())
+            .bind(username)
+            .execute(pool)
+            .await?;
+
+        Ok(())
+    }
+
+    /// Soft delete user (set active = false)
+    pub async fn deactivate(pool: &SqlitePool, username: &str) -> sqlx::Result<bool> {
+        let result = sqlx::query(
+            "UPDATE users SET active = 0, updated_at = ? WHERE username = ?",
+        )
+        .bind(Utc::now())
+        .bind(username)
+        .execute(pool)
+        .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Hard delete user (permanent)
+    pub async fn delete_permanently(pool: &SqlitePool, username: &str) -> sqlx::Result<bool> {
+        let result = sqlx::query("DELETE FROM users WHERE username = ?")
+            .bind(username)
+            .execute(pool)
+            .await?;
+
+        Ok(result.rows_affected() > 0)
     }
 }

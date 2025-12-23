@@ -26,6 +26,12 @@ pub enum ApiError {
 
     #[error("Configuration error: {0}")]
     Config(String),
+
+    #[error("Unauthorized: {0}")]
+    Unauthorized(String),
+
+    #[error("Forbidden: {0}")]
+    Forbidden(String),
 }
 
 impl IntoResponse for ApiError {
@@ -46,6 +52,8 @@ impl IntoResponse for ApiError {
                 (StatusCode::INTERNAL_SERVER_ERROR, msg.as_str())
             }
             ApiError::Config(ref msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg.as_str()),
+            ApiError::Unauthorized(ref msg) => (StatusCode::UNAUTHORIZED, msg.as_str()),
+            ApiError::Forbidden(ref msg) => (StatusCode::FORBIDDEN, msg.as_str()),
         };
 
         let body = Json(json!({

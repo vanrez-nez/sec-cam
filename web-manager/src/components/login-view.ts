@@ -2,6 +2,10 @@ import { LitElement, html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import './base/base-input';
 import './base/base-button';
+import './base/base-alert';
+import './base/base-icon';
+import { authService } from '../services/auth-service';
+import { showToast } from '../utils/toast-manager';
 
 @customElement('login-view')
 export class LoginView extends LitElement {
@@ -9,6 +13,11 @@ export class LoginView extends LitElement {
   @state() private password = '';
   @state() private loading = false;
   @state() private error = '';
+  @state() private showPassword = false;
+  @state() private failedAttempts = 0;
+  @state() private cooldownSeconds = 0;
+
+  private cooldownInterval?: number;
 
   static styles = css`
     :host {
@@ -59,13 +68,49 @@ export class LoginView extends LitElement {
       gap: var(--spacing-lg);
     }
 
-    .error-message {
+    .button-wrapper {
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .password-field {
+      position: relative;
+    }
+
+    .password-toggle {
+      position: absolute;
+      right: var(--spacing-md);
+      bottom: 0;
+      margin-bottom: var(--spacing-sm);
+      background: none;
+      border: none;
+      padding: var(--spacing-xs);
+      cursor: pointer;
+      color: var(--color-text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: color var(--transition-fast);
+    }
+
+    .password-toggle:hover {
+      color: var(--color-text-primary);
+    }
+
+    .password-toggle:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+      border-radius: var(--radius-sm);
+    }
+
+    .cooldown-message {
       padding: var(--spacing-md);
-      background: rgba(220, 53, 69, 0.1);
-      border: 1px solid var(--color-error);
+      background: rgba(255, 193, 7, 0.1);
+      border: 1px solid rgba(255, 193, 7, 0.3);
       border-radius: var(--radius-md);
-      color: var(--color-error);
+      color: #664d03;
       font-size: var(--font-size-sm);
+      text-align: center;
     }
 
     @media (max-width: 480px) {
@@ -89,31 +134,120 @@ export class LoginView extends LitElement {
     this.error = '';
   }
 
+  private handleKeyDown(e: KeyboardEvent) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      const form = this.shadowRoot?.querySelector('form');
+      if (form) {
+        this.handleSubmit(e as any);
+      }
+    }
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    if (this.cooldownInterval) {
+      clearInterval(this.cooldownInterval);
+    }
+  }
+
+  private getFriendlyErrorMessage(error: Error): string {
+    const errorMessages: Record<string, string> = {
+      'Invalid username or password':
+        'The username or password you entered is incorrect. Please try again.',
+      'User account is disabled':
+        'This account has been disabled. Please contact support.',
+      'Too many login attempts':
+        'Too many failed login attempts. Please wait a few minutes and try again.',
+      'Unable to connect. Please check your internet connection.':
+        'Unable to connect to the server. Please check your internet connection.',
+      'Request timed out. Please check your connection.':
+        'The request took too long. Please check your connection and try again.',
+    };
+
+    const message = error.message;
+    return errorMessages[message] || 'Something went wrong. Please try again.';
+  }
+
+  private startCooldown(seconds: number) {
+    this.cooldownSeconds = seconds;
+
+    this.cooldownInterval = window.setInterval(() => {
+      this.cooldownSeconds--;
+
+      if (this.cooldownSeconds <= 0) {
+        if (this.cooldownInterval) {
+          clearInterval(this.cooldownInterval);
+        }
+        this.failedAttempts = 0;
+      }
+    }, 1000);
+  }
+
   private async handleSubmit(e: Event) {
     e.preventDefault();
 
+    // Check if in cooldown
+    if (this.cooldownSeconds > 0) {
+      return;
+    }
+
+    // Validate form
     if (!this.username || !this.password) {
       this.error = 'Please enter both username and password';
+      return;
+    }
+
+    if (this.password.length < 8) {
+      this.error = 'Password must be at least 8 characters';
       return;
     }
 
     this.loading = true;
     this.error = '';
 
-    // Simulate login (replace with actual API call later)
-    setTimeout(() => {
-      this.loading = false;
+    try {
+      const userInfo = await authService.login(this.username, this.password);
+
+      // Reset failed attempts on success
+      this.failedAttempts = 0;
+
+      // Show success toast
+      showToast({
+        variant: 'success',
+        message: `Welcome back, ${userInfo.username}!`,
+        duration: 3000,
+      });
+
+      // Dispatch success event
       this.dispatchEvent(
-        new CustomEvent('login-submit', {
+        new CustomEvent('login-success', {
           detail: {
-            username: this.username,
-            password: this.password,
+            token: authService.getToken(),
+            user: userInfo,
           },
           bubbles: true,
           composed: true,
         })
       );
-    }, 500);
+    } catch (err) {
+      this.failedAttempts++;
+      this.error = this.getFriendlyErrorMessage(
+        err instanceof Error ? err : new Error('Login failed')
+      );
+
+      // Start cooldown after 5 failed attempts
+      if (this.failedAttempts >= 5) {
+        this.startCooldown(60);
+        this.error = 'Too many failed attempts. Please wait 60 seconds before trying again.';
+      }
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private togglePasswordVisibility() {
+    this.showPassword = !this.showPassword;
   }
 
   render() {
@@ -121,13 +255,39 @@ export class LoginView extends LitElement {
       <div class="container">
         <div class="login-card">
           <div class="title">
-            <h1>Security Camera Manager</h1>
+            <h1 id="login-title">Security Camera Manager</h1>
             <div class="subtitle">Sign in to continue</div>
           </div>
 
-          <form @submit="${this.handleSubmit}">
+          <form
+            @submit="${this.handleSubmit}"
+            aria-labelledby="login-title"
+            novalidate
+          >
             ${this.error
-              ? html`<div class="error-message">${this.error}</div>`
+              ? html`
+                  <base-alert
+                    variant="error"
+                    dismissible
+                    role="alert"
+                    aria-live="polite"
+                    @dismiss="${() => (this.error = '')}"
+                  >
+                    ${this.error}
+                  </base-alert>
+                `
+              : ''}
+            ${this.cooldownSeconds > 0
+              ? html`
+                  <div
+                    class="cooldown-message"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    Too many attempts. Please wait ${this.cooldownSeconds}s
+                    before trying again.
+                  </div>
+                `
               : ''}
 
             <base-input
@@ -136,27 +296,52 @@ export class LoginView extends LitElement {
               placeholder="Enter your username"
               .value="${this.username}"
               required
+              autocomplete="username"
+              ?disabled="${this.loading || this.cooldownSeconds > 0}"
               @input-change="${this.handleUsernameChange}"
+              @keydown="${this.handleKeyDown}"
             ></base-input>
 
-            <base-input
-              label="Password"
-              type="password"
-              placeholder="Enter your password"
-              .value="${this.password}"
-              required
-              @input-change="${this.handlePasswordChange}"
-            ></base-input>
+            <div class="password-field">
+              <base-input
+                label="Password"
+                type="${this.showPassword ? 'text' : 'password'}"
+                placeholder="Enter your password"
+                .value="${this.password}"
+                required
+                autocomplete="current-password"
+                ?disabled="${this.loading || this.cooldownSeconds > 0}"
+                @input-change="${this.handlePasswordChange}"
+                @keydown="${this.handleKeyDown}"
+              ></base-input>
+              <button
+                type="button"
+                class="password-toggle"
+                @click="${this.togglePasswordVisibility}"
+                aria-label="${this.showPassword ? 'Hide password' : 'Show password'}"
+                aria-pressed="${this.showPassword}"
+                ?disabled="${this.loading || this.cooldownSeconds > 0}"
+              >
+                <base-icon
+                  name="${this.showPassword ? 'eye-slash' : 'eye'}"
+                  size="sm"
+                  aria-hidden="true"
+                ></base-icon>
+              </button>
+            </div>
 
-            <base-button
-              variant="primary"
-              size="lg"
-              type="submit"
-              ?loading="${this.loading}"
-              style="width: 100%"
-            >
-              ${this.loading ? 'Signing in...' : 'Sign In'}
-            </base-button>
+            <div class="button-wrapper">
+              <base-button
+                variant="primary"
+                size="lg"
+                type="submit"
+                ?loading="${this.loading}"
+                ?disabled="${this.cooldownSeconds > 0}"
+                aria-label="Sign in to your account"
+              >
+                ${this.loading ? 'Signing in...' : 'Sign In'}
+              </base-button>
+            </div>
           </form>
         </div>
       </div>

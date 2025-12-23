@@ -412,3 +412,34 @@ pub struct UpdateStorageConfigRequest {
     pub directory_structure: Option<String>,
     pub filename_pattern: Option<String>,
 }
+
+// ===== User Authentication Models =====
+
+/// User record from database
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct User {
+    pub id: i64,
+    pub username: String,
+    #[serde(skip_serializing)]  // Never serialize password hash
+    pub password_hash: String,
+    pub role: String,
+    pub token_expiration_hours: i64,
+
+    #[serde(with = "chrono::serde::ts_seconds")]
+    pub created_at: DateTime<Utc>,
+    #[serde(with = "chrono::serde::ts_seconds")]
+    pub updated_at: DateTime<Utc>,
+    #[serde(with = "chrono::serde::ts_seconds_option")]
+    pub last_login: Option<DateTime<Utc>>,
+
+    pub active: bool,
+}
+
+/// New user to insert
+#[derive(Debug, Clone)]
+pub struct NewUser {
+    pub username: String,
+    pub password_hash: String,
+    pub role: String,
+    pub token_expiration_hours: i64,
+}

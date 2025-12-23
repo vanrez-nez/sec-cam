@@ -4,6 +4,8 @@ use std::time::Duration;
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct AppConfig {
     pub global: GlobalConfig,
+    #[serde(default)]
+    pub server: ServerConfig,
     pub storage: StorageConfig,
     pub cameras: Vec<CameraConfig>,
 }
@@ -27,6 +29,24 @@ pub struct GlobalConfig {
 
     #[serde(default = "default_restart_backoff")]
     pub restart_backoff_secs: Vec<u64>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct ServerConfig {
+    #[serde(default = "default_server_host")]
+    pub host: String,
+
+    #[serde(default = "default_server_port")]
+    pub port: u16,
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self {
+            host: default_server_host(),
+            port: default_server_port(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -201,6 +221,14 @@ fn default_max_delay() -> u64 {
 
 fn default_backoff_multiplier() -> f64 {
     2.0
+}
+
+fn default_server_host() -> String {
+    "0.0.0.0".to_string()
+}
+
+fn default_server_port() -> u16 {
+    8080
 }
 
 impl RecordingConfig {

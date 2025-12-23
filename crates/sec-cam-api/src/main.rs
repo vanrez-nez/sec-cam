@@ -35,6 +35,10 @@ fn acquire_single_instance(lock_path: &str) -> std::io::Result<File> {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // Load environment variables from .env file
+    // dotenvy will not override variables that are already set
+    dotenvy::dotenv().ok();
+
     if let Some(arg1) = std::env::args().nth(1) {
         match arg1.as_str() {
             "cleanup" => {
@@ -43,6 +47,26 @@ async fn main() -> anyhow::Result<()> {
             }
             "merge-test" => {
                 run_merge_test()?;
+                return Ok(());
+            }
+            "generate-secret" => {
+                run_generate_secret()?;
+                return Ok(());
+            }
+            "create-user" => {
+                run_create_user().await?;
+                return Ok(());
+            }
+            "list-users" => {
+                run_list_users().await?;
+                return Ok(());
+            }
+            "renew-user" => {
+                run_renew_user().await?;
+                return Ok(());
+            }
+            "revoke-user" => {
+                run_revoke_user().await?;
                 return Ok(());
             }
             "help" | "-h" | "--help" => {
@@ -102,10 +126,35 @@ async fn main() -> anyhow::Result<()> {
     let worker_pool = sec_cam_api::exports::start_worker_pool(pool.clone(), 3).await;
     info!("Export worker pool initialized with 3 workers");
 
+    // Initialize JWT secret
+    let jwt_secret = {
+        let secret_hex = std::env::var("JWT_SECRET")
+            .expect("JWT_SECRET environment variable must be set");
+
+        let secret_bytes = hex::decode(&secret_hex)
+            .expect("JWT_SECRET must be valid hex-encoded bytes");
+
+        if secret_bytes.len() < 32 {
+            panic!("JWT_SECRET must be at least 32 bytes (64 hex characters)");
+        }
+
+        std::sync::Arc::new(sec_cam_api::auth::JwtSecret::from_secret(&secret_bytes))
+    };
+
+    info!("JWT authentication initialized");
+
+    // Get bind address from config, with environment variable overrides
+    let host = std::env::var("API_HOST")
+        .unwrap_or_else(|_| config.read().server.host.clone());
+    let port = std::env::var("API_PORT")
+        .ok()
+        .and_then(|p| p.parse::<u16>().ok())
+        .unwrap_or_else(|| config.read().server.port);
+
     // Create API router
     let app = Router::new()
         .route("/", axum::routing::get(|| async { "sec-cam API" }))
-        .nest("/api/v1", api::create_router(pool, worker_pool, config, config_path_buf))
+        .nest("/api/v1", api::create_router(pool, worker_pool, config, config_path_buf, jwt_secret))
         .layer(
             CorsLayer::new()
                 .allow_origin(Any)
@@ -113,12 +162,6 @@ async fn main() -> anyhow::Result<()> {
                 .allow_headers(Any),
         )
         .layer(TraceLayer::new_for_http());
-
-    // Get bind address from environment or use default
-    let host = std::env::var("HOST").unwrap_or_else(|_| "0.0.0.0".to_string());
-    let port = std::env::var("PORT")
-        .unwrap_or_else(|_| "8080".to_string())
-        .parse::<u16>()?;
 
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     info!("Server listening on http://{}:{}", host, port);
@@ -139,13 +182,21 @@ fn print_help() {
     println!("  sec-cam-api [command]");
     println!();
     println!("Commands:");
-    println!("  help       Show this help");
-    println!("  cleanup    Delete recordings (from config storage.base_directory) and ./exports (prompts for confirmation)");
-    println!("  merge-test Merge last two recordings of first camera, output to ./exports/tests/merge_real_half_each.mp4");
+    println!("  help              Show this help");
+    println!("  cleanup           Delete recordings (from config storage.base_directory) and ./exports (prompts for confirmation)");
+    println!("  merge-test        Merge last two recordings of first camera, output to ./exports/tests/merge_real_half_each.mp4");
+    println!();
+    println!("User Management:");
+    println!("  generate-secret   Generate a new JWT secret for authentication");
+    println!("  create-user       Create a new user (interactive)");
+    println!("  list-users        List all users");
+    println!("  renew-user        Reset user password (interactive)");
+    println!("  revoke-user       Delete user (interactive)");
     println!();
     println!("Environment:");
     println!("  CONFIG_PATH   Path to config.json (default: ./config.json)");
     println!("  DATABASE_URL  Database URL (default: sqlite://./sec-cam-api.db)");
+    println!("  JWT_SECRET    JWT signing secret (hex-encoded, required for auth)");
     println!();
     println!("Testing:");
     println!("  Merge/trim via binary: sec-cam-api merge-test");
@@ -390,5 +441,238 @@ fn run_cleanup() -> anyhow::Result<()> {
     }
 
     println!("Cleanup complete.");
+    Ok(())
+}
+
+// ===== User Management CLI Commands =====
+
+fn run_generate_secret() -> anyhow::Result<()> {
+    use sec_cam_api::auth::jwt::generate_secret;
+
+    let secret = generate_secret();
+    let secret_hex = hex::encode(&secret);
+
+    println!("Generated JWT secret (add to .env or environment):");
+    println!("JWT_SECRET={}", secret_hex);
+    println!();
+    println!("Keep this secret secure and never commit it to version control!");
+
+    Ok(())
+}
+
+async fn run_create_user() -> anyhow::Result<()> {
+    use std::io::{self, Write};
+    use sec_cam_api::auth::hash_password;
+    use sec_cam_api::db::models::{User, NewUser};
+
+    // Initialize database
+    let database_url = std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "sqlite://./sec-cam-api.db".to_string());
+    let pool = db::init_database(&database_url).await?;
+
+    println!("=== Create New User ===");
+    println!();
+
+    // Get username
+    print!("Username: ");
+    io::stdout().flush()?;
+    let mut username = String::new();
+    io::stdin().read_line(&mut username)?;
+    let username = username.trim().to_string();
+
+    if username.is_empty() {
+        anyhow::bail!("Username cannot be empty");
+    }
+
+    // Check if user exists
+    if User::find_by_username(&pool, &username).await?.is_some() {
+        anyhow::bail!("User '{}' already exists", username);
+    }
+
+    // Get password
+    let password = rpassword::prompt_password("Password: ")?;
+    let password_confirm = rpassword::prompt_password("Confirm password: ")?;
+
+    if password != password_confirm {
+        anyhow::bail!("Passwords do not match");
+    }
+
+    if password.len() < 8 {
+        anyhow::bail!("Password must be at least 8 characters");
+    }
+
+    // Get role
+    print!("Role (admin/viewer) [viewer]: ");
+    io::stdout().flush()?;
+    let mut role = String::new();
+    io::stdin().read_line(&mut role)?;
+    let role = role.trim();
+    let role = if role.is_empty() { "viewer" } else { role };
+
+    if role != "admin" && role != "viewer" {
+        anyhow::bail!("Role must be 'admin' or 'viewer'");
+    }
+
+    // Get token expiration
+    print!("Token expiration (hours) [24]: ");
+    io::stdout().flush()?;
+    let mut expiration = String::new();
+    io::stdin().read_line(&mut expiration)?;
+    let expiration = expiration.trim();
+    let token_expiration_hours: i64 = if expiration.is_empty() {
+        24
+    } else {
+        expiration
+            .parse()
+            .map_err(|_| anyhow::anyhow!("Invalid number"))?
+    };
+
+    if token_expiration_hours < 1 || token_expiration_hours > 8760 {
+        anyhow::bail!("Token expiration must be between 1 and 8760 hours");
+    }
+
+    // Hash password
+    let password_hash = hash_password(&password)
+        .map_err(|e| anyhow::anyhow!("Failed to hash password: {}", e))?;
+
+    // Create user
+    let new_user = NewUser {
+        username: username.clone(),
+        password_hash,
+        role: role.to_string(),
+        token_expiration_hours,
+    };
+
+    User::insert(&pool, new_user).await?;
+
+    println!();
+    println!("✓ User '{}' created successfully", username);
+    println!("  Role: {}", role);
+    println!("  Token expiration: {} hours", token_expiration_hours);
+
+    Ok(())
+}
+
+async fn run_list_users() -> anyhow::Result<()> {
+    use sec_cam_api::db::models::User;
+
+    let database_url = std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "sqlite://./sec-cam-api.db".to_string());
+    let pool = db::init_database(&database_url).await?;
+
+    let users = User::list_all(&pool).await?;
+
+    if users.is_empty() {
+        println!("No users found.");
+        return Ok(());
+    }
+
+    println!();
+    println!(
+        "{:<20} {:<10} {:<15} {:<20} {:<10}",
+        "Username", "Role", "Token Exp (h)", "Created", "Active"
+    );
+    println!("{:-<80}", "");
+
+    for user in users {
+        println!(
+            "{:<20} {:<10} {:<15} {:<20} {:<10}",
+            user.username,
+            user.role,
+            user.token_expiration_hours,
+            user.created_at.format("%Y-%m-%d %H:%M"),
+            if user.active { "Yes" } else { "No" }
+        );
+    }
+    println!();
+
+    Ok(())
+}
+
+async fn run_renew_user() -> anyhow::Result<()> {
+    use std::io::{self, Write};
+    use sec_cam_api::auth::hash_password;
+    use sec_cam_api::db::models::User;
+
+    let database_url = std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "sqlite://./sec-cam-api.db".to_string());
+    let pool = db::init_database(&database_url).await?;
+
+    println!("=== Renew User Password ===");
+    println!();
+
+    print!("Username: ");
+    io::stdout().flush()?;
+    let mut username = String::new();
+    io::stdin().read_line(&mut username)?;
+    let username = username.trim().to_string();
+
+    // Check if user exists
+    if User::find_by_username(&pool, &username).await?.is_none() {
+        anyhow::bail!("User '{}' not found", username);
+    }
+
+    let password = rpassword::prompt_password("New password: ")?;
+    let password_confirm = rpassword::prompt_password("Confirm password: ")?;
+
+    if password != password_confirm {
+        anyhow::bail!("Passwords do not match");
+    }
+
+    if password.len() < 8 {
+        anyhow::bail!("Password must be at least 8 characters");
+    }
+
+    let password_hash = hash_password(&password)
+        .map_err(|e| anyhow::anyhow!("Failed to hash password: {}", e))?;
+
+    User::update_password(&pool, &username, &password_hash).await?;
+
+    println!();
+    println!("✓ Password for user '{}' updated successfully", username);
+
+    Ok(())
+}
+
+async fn run_revoke_user() -> anyhow::Result<()> {
+    use std::io::{self, Write};
+    use sec_cam_api::db::models::User;
+
+    let database_url = std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "sqlite://./sec-cam-api.db".to_string());
+    let pool = db::init_database(&database_url).await?;
+
+    println!("=== Revoke User ===");
+    println!();
+
+    print!("Username: ");
+    io::stdout().flush()?;
+    let mut username = String::new();
+    io::stdin().read_line(&mut username)?;
+    let username = username.trim().to_string();
+
+    // Check if user exists
+    if User::find_by_username(&pool, &username).await?.is_none() {
+        anyhow::bail!("User '{}' not found", username);
+    }
+
+    print!(
+        "Are you sure you want to delete user '{}'? (yes/no): ",
+        username
+    );
+    io::stdout().flush()?;
+    let mut confirm = String::new();
+    io::stdin().read_line(&mut confirm)?;
+
+    if confirm.trim() != "yes" {
+        println!("Aborted.");
+        return Ok(());
+    }
+
+    User::delete_permanently(&pool, &username).await?;
+
+    println!();
+    println!("✓ User '{}' deleted successfully", username);
+
     Ok(())
 }

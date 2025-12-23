@@ -19,6 +19,7 @@ Multi-camera RTSP recording system with automatic error recovery, video splittin
 
 ## Features
 
+### Core Recording
 - **Multi-camera support**: Record from N cameras simultaneously via RTSP
 - **FFmpeg-based**: Uses FFmpeg for efficient stream copying (no re-encoding)
 - **Flexible splitting**: Time-based (e.g., 1 hour) OR size-based (e.g., 1GB) video splitting
@@ -27,6 +28,20 @@ Multi-camera RTSP recording system with automatic error recovery, video splittin
 - **Preview generation**: Generate thumbnail snapshots at configurable intervals
 - **Headless daemon**: Runs as background service with graceful shutdown
 - **Lightweight**: Minimal CPU usage with stream copy, perfect for Raspberry Pi
+
+### Web Management API
+- **REST API**: Full HTTP API for camera and recording management
+- **JWT Authentication**: Secure token-based authentication with RBAC
+- **User Roles**: Admin (full access) and Viewer (read-only) roles
+- **Video Streaming**: HTTP range-based video streaming with seek support
+- **Export System**: Create custom video exports with format/resolution/speed control
+- **Web UI**: Modern Lit-based web interface with responsive design
+
+### Security
+- **Argon2id Password Hashing**: Industry-standard password security
+- **JWT Tokens**: Secure token-based authentication
+- **Role-Based Access Control**: Fine-grained permissions
+- **Session Management**: Configurable token expiration per user
 
 ## Architecture
 
@@ -396,35 +411,60 @@ Plan storage accordingly based on:
 
 ```
 sec-cam/
-├── src/
-│   ├── main.rs                 # Application entry point
-│   ├── lib.rs                  # Library root
-│   ├── config/                 # Configuration system
-│   │   ├── schema.rs          # Config structures
-│   │   └── loader.rs          # Config loading
-│   ├── camera/                 # Camera management
-│   │   ├── stream.rs          # FFmpeg process handling
-│   │   ├── recorder.rs        # Per-camera recording loop
-│   │   ├── manager.rs         # Multi-camera orchestration
-│   │   └── health.rs          # Health monitoring
-│   ├── storage/                # Storage management
-│   │   ├── path.rs            # Path generation
-│   │   ├── writer.rs          # Video writing
-│   │   ├── splitter.rs        # Split strategies
-│   │   └── retention.rs       # Cleanup old files
-│   ├── preview/                # Preview generation
-│   │   └── generator.rs       # Thumbnail creation
-│   ├── service/                # Daemon service
-│   │   ├── daemon.rs          # Service management
-│   │   └── signals.rs         # Signal handling
-│   ├── monitoring/             # Logging & metrics
-│   │   ├── logger.rs          # Logging setup
-│   │   └── metrics.rs         # Metrics collection
-│   └── error/                  # Error handling
-│       └── types.rs           # Custom error types
-├── Cargo.toml
+├── crates/
+│   ├── sec-cam/                # Recorder binary
+│   │   └── src/
+│   │       ├── main.rs         # Recorder entry point
+│   │       ├── camera/         # Camera management
+│   │       ├── storage/        # Storage management
+│   │       ├── preview/        # Preview generation
+│   │       └── ...
+│   ├── sec-cam-api/            # API server binary
+│   │   └── src/
+│   │       ├── main.rs         # API entry point + CLI
+│   │       ├── api/            # API routes
+│   │       │   ├── auth.rs    # Authentication endpoints
+│   │       │   ├── cameras.rs # Camera management
+│   │       │   ├── config.rs  # Configuration endpoints
+│   │       │   ├── recordings.rs # Recording endpoints
+│   │       │   └── exports.rs  # Export endpoints
+│   │       ├── auth/           # Authentication system
+│   │       │   ├── jwt.rs     # JWT token handling
+│   │       │   ├── password.rs # Argon2id hashing
+│   │       │   └── middleware.rs # Auth middleware
+│   │       ├── db/             # Database layer
+│   │       │   ├── models.rs  # Data models
+│   │       │   └── queries.rs # SQL queries
+│   │       └── exports/        # Export job system
+│   │           ├── worker.rs  # Worker pool
+│   │           └── ffmpeg.rs  # FFmpeg export
+│   └── sec-cam-common/         # Shared library
+│       └── src/
+│           ├── config/         # Configuration schema
+│           └── ...
+├── web-manager/                # Web UI (Lit + TypeScript)
+│   ├── src/
+│   │   ├── components/        # Lit web components
+│   │   │   ├── base/         # Reusable components
+│   │   │   ├── login-view.ts # Auth UI
+│   │   │   └── ...
+│   │   ├── services/         # Business logic
+│   │   │   └── auth-service.ts # Auth service
+│   │   ├── utils/            # Utilities
+│   │   │   ├── api-client.ts # API client
+│   │   │   └── toast-manager.ts
+│   │   └── types/            # TypeScript types
+│   │       └── auth.ts       # Auth types
+│   └── ...
+├── migrations/                 # Database migrations
+│   ├── 001_recordings.sql
+│   ├── 002_export_jobs.sql
+│   └── 003_users_auth.sql
+├── Cargo.toml                 # Workspace config
 ├── config.example.json
-└── README.md
+├── API.md                     # API documentation
+├── API_REFERENCE.md           # API quick reference
+└── README.md                  # This file
 ```
 
 ### Running Tests
@@ -445,13 +485,35 @@ RUSTFLAGS="-C target-cpu=native" cargo build --release
 
 ## Roadmap
 
+### Backend (Recording System)
 - [x] Phase 1: Foundation & configuration
 - [x] Phase 2: FFmpeg process management & path generation
-- [ ] Phase 3: Complete camera recorder & manager
-- [ ] Phase 4: Health monitoring & error recovery
-- [ ] Phase 5: Preview generation & retention cleanup
-- [ ] Phase 6: Full daemon service implementation
-- [ ] Phase 7: Integration tests & documentation
+- [x] Phase 3: Camera recorder & manager
+- [x] Phase 4: Health monitoring & error recovery
+- [x] Phase 5: Preview generation & retention cleanup
+- [x] Phase 6: Daemon service implementation
+
+### API Server
+- [x] REST API endpoints (cameras, config, recordings, exports)
+- [x] JWT authentication system
+- [x] User management CLI
+- [x] Role-based access control (RBAC)
+- [x] Video streaming with HTTP range support
+- [x] Async export job system with worker pool
+- [x] SQLite database backend
+- [x] Auto-indexing system for recordings
+
+### Web UI
+- [x] Authentication flow with JWT
+- [x] Login page with security features
+- [x] Camera grid view (with mock data)
+- [x] Theme switcher (light/dark mode)
+- [x] Responsive design
+- [x] Toast notification system
+- [ ] Live camera status integration
+- [ ] Recording browser with filtering
+- [ ] Export manager UI
+- [ ] User management interface (admin only)
 
 ## License
 
@@ -461,10 +523,75 @@ RUSTFLAGS="-C target-cpu=native" cargo build --release
 
 Contributions welcome! Please open an issue or pull request.
 
+## API & Web UI
+
+### Starting the API Server
+
+See [API.md](./API.md) for complete API documentation.
+
+**Quick Start:**
+```bash
+# 1. Generate JWT secret
+cargo run --bin sec-cam-api generate-secret
+
+# 2. Set environment variable
+export JWT_SECRET=<generated-secret>
+
+# 3. Create admin user
+cargo run --bin sec-cam-api create-user
+
+# 4. Start API server
+cargo run --bin sec-cam-api
+```
+
+**API Available at:** `http://localhost:8080/api/v1`
+
+### Web UI
+
+See [web-manager/README.md](./web-manager/README.md) for frontend documentation.
+
+**Quick Start:**
+```bash
+cd web-manager
+npm install
+npm run dev
+```
+
+**Web UI Available at:** `http://localhost:3000`
+
+### CLI User Management
+
+```bash
+# Generate JWT secret
+cargo run --bin sec-cam-api generate-secret
+
+# Create user
+cargo run --bin sec-cam-api create-user --username admin --role admin
+
+# List users
+cargo run --bin sec-cam-api list-users
+
+# Renew token expiration
+cargo run --bin sec-cam-api renew-user --username admin --token-expiration 48
+
+# Revoke user
+cargo run --bin sec-cam-api revoke-user --username viewer1
+```
+
+## Documentation
+
+- **[API.md](./API.md)** - Complete API documentation with examples
+- **[API_REFERENCE.md](./API_REFERENCE.md)** - Quick API endpoint reference
+- **[DOCKER.md](./DOCKER.md)** - Docker deployment guide
+- **[TESTING.md](./TESTING.md)** - Testing guide
+- **[web-manager/README.md](./web-manager/README.md)** - Web UI documentation
+
 ## Support
 
 For issues or questions:
-1. Check the Troubleshooting section above
+1. Check the documentation above
 2. Review logs in `./logs/`
 3. Test RTSP stream directly with ffmpeg
-4. Open an issue with full error output
+4. Check API server logs: `journalctl -u sec-cam-api -f`
+5. Check browser console for frontend errors
+6. Open an issue with full error output

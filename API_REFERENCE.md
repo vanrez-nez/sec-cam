@@ -17,6 +17,16 @@ Quick reference for all available API endpoints.
 
 ---
 
+## Authentication
+
+User authentication and authorization.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `POST` | `/api/v1/auth/login` | Authenticate user and receive JWT token |
+
+---
+
 ## Cameras
 
 Camera configuration and status management.
@@ -76,12 +86,13 @@ Video export job management.
 ## Endpoint Count Summary
 
 - **Health:** 1 endpoint
+- **Authentication:** 1 endpoint
 - **Cameras:** 7 endpoints
 - **Configuration:** 5 endpoints
 - **Recordings:** 3 endpoints
 - **Exports:** 5 endpoints
 
-**Total:** 21 endpoints
+**Total:** 22 endpoints
 
 ---
 
@@ -102,6 +113,7 @@ Video export job management.
 - `/api/v1/exports/:job_id/download`
 
 ### POST (Create Operations)
+- `/api/v1/auth/login`
 - `/api/v1/cameras`
 - `/api/v1/cameras/:id/enable`
 - `/api/v1/cameras/:id/disable`
@@ -118,5 +130,7 @@ Video export job management.
 
 ---
 
-**Last Updated:** 2025-12-17
+**Last Updated:** 2025-12-19
 **Full Documentation:** See [API.md](./API.md)
+
+**Authentication:** All endpoints except `/health` and `/api/v1/auth/login` require JWT authentication via `Authorization: Bearer <token>` header.

@@ -5,13 +5,21 @@ set -euo pipefail
 # Uses PID files in ./run and logs stdout/err to ./logs/<name>.out.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Load .env file if it exists
+if [ -f "$ROOT_DIR/.env" ]; then
+    set -a
+    source "$ROOT_DIR/.env"
+    set +a
+fi
+
 BINS=("sec-cam-recorder" "sec-cam-api")
 BIN_DIR="$ROOT_DIR/target/release"
 RUN_DIR="$ROOT_DIR/run"
 LOG_DIR="$ROOT_DIR/logs"
 
 CONFIG_PATH="${CONFIG_PATH:-$ROOT_DIR/config.json}"
-DATABASE_URL="${DATABASE_URL:-sqlite://$ROOT_DIR/sec-cam-api.db}"
+DATABASE_URL="${DATABASE_URL:-sqlite:///$ROOT_DIR/sec-cam-api.db}"
 
 for bin in "${BINS[@]}"; do
   if [ ! -x "$BIN_DIR/$bin" ]; then
@@ -68,6 +76,9 @@ start_proc() {
   (
     CONFIG_PATH="$CONFIG_PATH"
     DATABASE_URL="$DATABASE_URL"
+    API_PORT="${API_PORT:-}"
+    API_HOST="${API_HOST:-}"
+    JWT_SECRET="${JWT_SECRET:-}"
     nohup "$bin" > "$LOG_DIR/$name.out" 2>&1 &
     echo $! > "$pid_file"
   )

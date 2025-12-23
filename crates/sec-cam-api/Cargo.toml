@@ -51,6 +51,7 @@ walkdir = "2.4"             # Directory traversal for indexing
 uuid = { workspace = true }
 bytes = "1.9"               # Byte buffer utilities
 parking_lot = "0.12"        # High-performance lock primitives
+dotenvy = "0.15"            # Environment variable loader from .env files
 
 # HTTP utilities
 mime_guess = "2.0"          # MIME type detection for video files
@@ -59,6 +60,14 @@ headers = "0.4"             # HTTP header utilities
 # Process management
 nix = { version = "0.27", features = ["signal"] }  # Unix signals for process control
 fs2 = "0.4"                # File locking for single-instance guard
+
+# Authentication & Security
+jsonwebtoken = "9.3"       # JWT token creation and validation
+argon2 = "0.5"             # Argon2id password hashing
+rand = "0.8"               # Cryptographically secure random generation
+axum-extra = { version = "0.9", features = ["typed-header"] }  # Auth header extraction
+hex = "0.4"                # Hex encoding for JWT secrets
+rpassword = "7.3"          # Secure CLI password input
 
 [dev-dependencies]
 tempfile = "3.13"

@@ -53,6 +53,7 @@ async fn run_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
     let migrations = vec![
         ("001_initial.sql", include_str!("../../migrations/001_initial.sql")),
         ("002_export_jobs.sql", include_str!("../../migrations/002_export_jobs.sql")),
+        ("003_users_auth.sql", include_str!("../../migrations/003_users_auth.sql")),
     ];
 
     for (name, migration_sql) in migrations {
@@ -69,6 +70,14 @@ async fn run_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
             "002_export_jobs.sql" => {
                 let count: i64 = sqlx::query_scalar(
                     "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='export_jobs'",
+                )
+                .fetch_one(pool)
+                .await?;
+                count == 0
+            }
+            "003_users_auth.sql" => {
+                let count: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='users'",
                 )
                 .fetch_one(pool)
                 .await?;
