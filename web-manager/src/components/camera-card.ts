@@ -1,7 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { CameraWithStatus } from '../types/camera';
-import { getStatusIcon } from '../types/camera';
 import { apiClient } from '../utils/api-client';
 import './base/base-icon';
 import './base/base-card';
@@ -89,21 +88,31 @@ export class CameraCard extends LitElement {
     }
 
     .camera-name {
-      font-size: var(--font-size-lg);
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+      font-size: var(--font-size-md);
       font-weight: var(--font-weight-bold);
       color: var(--color-text-primary);
     }
 
-    .camera-status {
-      display: flex;
-      align-items: center;
-      gap: var(--spacing-xs);
-      font-size: var(--font-size-sm);
-      color: var(--color-text-secondary);
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
     }
 
-    .status-text {
-      text-transform: capitalize;
+    .status-dot.online {
+      background-color: var(--color-success);
+    }
+
+    .status-dot.offline {
+      background-color: var(--color-secondary);
+    }
+
+    .status-dot.unknown {
+      background-color: var(--color-warning);
     }
 
     .disabled-badge {
@@ -214,9 +223,6 @@ export class CameraCard extends LitElement {
 
   render() {
     const status = this.camera.status;
-    const connectionIcon = status
-      ? getStatusIcon(status.connection_status)
-      : 'status-offline';
     const connectionStatus = status?.connection_status || 'unknown';
     const isOffline = connectionStatus === 'offline';
 
@@ -246,24 +252,14 @@ export class CameraCard extends LitElement {
           </div>
 
           <div class="camera-info">
-            <div class="camera-name">${this.camera.name}</div>
+            <div class="camera-name">
+              <span class="status-dot ${connectionStatus}"></span>
+              <span>${this.camera.name}</span>
+            </div>
 
             ${!this.camera.enabled
               ? html`<span class="disabled-badge">Disabled</span>`
               : ''}
-
-            ${status
-              ? html`
-                  <div class="camera-status">
-                    <base-icon name="${connectionIcon}" size="sm"></base-icon>
-                    <span class="status-text">${connectionStatus}</span>
-                  </div>
-                `
-              : html`
-                  <div class="camera-status">
-                    <span>Status unavailable</span>
-                  </div>
-                `}
           </div>
         </div>
       </base-card>
