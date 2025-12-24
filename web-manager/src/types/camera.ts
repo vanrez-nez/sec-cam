@@ -46,18 +46,24 @@ export interface ReconnectConfig {
 }
 
 export interface CameraStatus {
-  status: string;
+  connection_status: string;  // "online" | "offline" | "unknown"
+  recording_status: string;   // "recording" | "idle" | "error"
   last_heartbeat?: number | null;
+  last_ping?: number | null;
   updated_at: number;
 }
 
-export type RecordingState = 'online' | 'offline';
+export type ConnectionState = 'online' | 'offline' | 'unknown';
+export type RecordingState = 'recording' | 'idle' | 'error';
 
 export function getStatusColor(state: string): string {
   switch (state) {
     case 'online':
       return 'var(--color-success)';
     case 'offline':
+      return 'var(--color-secondary)';
+    case 'unknown':
+      return 'var(--color-warning)';
     default:
       return 'var(--color-secondary)';
   }
@@ -68,8 +74,37 @@ export function getStatusIcon(state: string): string {
     case 'online':
       return 'status-recording';
     case 'offline':
+      return 'status-offline';
+    case 'unknown':
+      return 'help-circle';
     default:
       return 'status-offline';
+  }
+}
+
+export function getRecordingStatusColor(state: string): string {
+  switch (state) {
+    case 'recording':
+      return 'var(--color-success)';
+    case 'idle':
+      return 'var(--color-warning)';
+    case 'error':
+      return 'var(--color-error)';
+    default:
+      return 'var(--color-secondary)';
+  }
+}
+
+export function getRecordingStatusIcon(state: string): string {
+  switch (state) {
+    case 'recording':
+      return 'video';
+    case 'idle':
+      return 'pause-circle';
+    case 'error':
+      return 'alert-circle';
+    default:
+      return 'help-circle';
   }
 }
 

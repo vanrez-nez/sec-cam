@@ -1,7 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { CameraWithStatus } from '../types/camera';
-import { getStatusIcon, formatTimestamp } from '../types/camera';
+import { getStatusIcon } from '../types/camera';
 import { apiClient } from '../utils/api-client';
 import './base/base-icon';
 import './base/base-card';
@@ -185,12 +185,10 @@ export class CameraCard extends LitElement {
 
   render() {
     const status = this.camera.status;
-    const statusIcon = status
-      ? getStatusIcon(status.status)
+    const connectionIcon = status
+      ? getStatusIcon(status.connection_status)
       : 'status-offline';
-    const lastHeartbeat = status?.last_heartbeat
-      ? formatTimestamp(status.last_heartbeat)
-      : 'Never';
+    const connectionStatus = status?.connection_status || 'unknown';
 
     return html`
       <base-card clickable @card-click="${this.handleClick}">
@@ -220,11 +218,8 @@ export class CameraCard extends LitElement {
             ${status
               ? html`
                   <div class="camera-status">
-                    <base-icon name="${statusIcon}" size="sm"></base-icon>
-                    <span class="status-text">${status.status}</span>
-                  </div>
-                  <div class="camera-status">
-                    <span>Last seen: ${lastHeartbeat}</span>
+                    <base-icon name="${connectionIcon}" size="sm"></base-icon>
+                    <span class="status-text">${connectionStatus}</span>
                   </div>
                 `
               : html`

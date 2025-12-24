@@ -29,6 +29,12 @@ pub struct GlobalConfig {
 
     #[serde(default = "default_restart_backoff")]
     pub restart_backoff_secs: Vec<u64>,
+
+    #[serde(default = "default_camera_probe_interval")]
+    pub camera_probe_interval_secs: u64,
+
+    #[serde(default = "default_camera_probe_timeout")]
+    pub camera_probe_timeout_secs: u64,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -176,6 +182,14 @@ fn default_max_restart_attempts() -> usize {
 
 fn default_restart_backoff() -> Vec<u64> {
     vec![5, 10, 30, 60, 300]
+}
+
+fn default_camera_probe_interval() -> u64 {
+    30
+}
+
+fn default_camera_probe_timeout() -> u64 {
+    5
 }
 
 fn default_directory_structure() -> String {

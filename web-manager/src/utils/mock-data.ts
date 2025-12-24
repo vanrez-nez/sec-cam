@@ -17,6 +17,7 @@ export const MOCK_CAMERAS: CameraWithStatus[] = [
     },
     preview: {
       enabled: true,
+      mode: 'static',
       interval: '5m',
       resolution: '1280x720',
       quality: 85,
@@ -33,8 +34,10 @@ export const MOCK_CAMERAS: CameraWithStatus[] = [
       backoff_multiplier: 2.0,
     },
     status: {
-      status: 'online',
+      connection_status: 'online',
+      recording_status: 'recording',
       last_heartbeat: Date.now() / 1000 - 120,
+      last_ping: Date.now() / 1000 - 60,
       updated_at: Date.now() / 1000,
     },
   },
@@ -54,6 +57,7 @@ export const MOCK_CAMERAS: CameraWithStatus[] = [
     },
     preview: {
       enabled: true,
+      mode: 'static',
       interval: '10m',
       resolution: '1280x720',
       quality: 90,
@@ -70,8 +74,10 @@ export const MOCK_CAMERAS: CameraWithStatus[] = [
       backoff_multiplier: 2.0,
     },
     status: {
-      status: 'online',
+      connection_status: 'online',
+      recording_status: 'recording',
       last_heartbeat: Date.now() / 1000 - 60,
+      last_ping: Date.now() / 1000 - 45,
       updated_at: Date.now() / 1000,
     },
   },
@@ -91,6 +97,7 @@ export const MOCK_CAMERAS: CameraWithStatus[] = [
     },
     preview: {
       enabled: true,
+      mode: 'static',
       interval: '5m',
       resolution: '640x480',
       quality: 85,
@@ -107,8 +114,10 @@ export const MOCK_CAMERAS: CameraWithStatus[] = [
       backoff_multiplier: 2.0,
     },
     status: {
-      status: 'offline',
+      connection_status: 'offline',
+      recording_status: 'idle',
       last_heartbeat: null,
+      last_ping: Date.now() / 1000 - 3600,
       updated_at: Date.now() / 1000,
     },
   },
@@ -128,6 +137,7 @@ export const MOCK_CAMERAS: CameraWithStatus[] = [
     },
     preview: {
       enabled: true,
+      mode: 'static',
       interval: '5m',
       resolution: '1920x1080',
       quality: 85,
@@ -144,8 +154,10 @@ export const MOCK_CAMERAS: CameraWithStatus[] = [
       backoff_multiplier: 2.0,
     },
     status: {
-      status: 'offline',
+      connection_status: 'offline',
+      recording_status: 'error',
       last_heartbeat: Date.now() / 1000 - 300,
+      last_ping: Date.now() / 1000 - 200,
       updated_at: Date.now() / 1000,
     },
   },
@@ -165,6 +177,7 @@ export const MOCK_CAMERAS: CameraWithStatus[] = [
     },
     preview: {
       enabled: true,
+      mode: 'static',
       interval: '5m',
       resolution: '1280x720',
       quality: 85,
@@ -181,8 +194,10 @@ export const MOCK_CAMERAS: CameraWithStatus[] = [
       backoff_multiplier: 2.0,
     },
     status: {
-      status: 'online',
+      connection_status: 'online',
+      recording_status: 'recording',
       last_heartbeat: Date.now() / 1000 - 30,
+      last_ping: Date.now() / 1000 - 15,
       updated_at: Date.now() / 1000,
     },
   },

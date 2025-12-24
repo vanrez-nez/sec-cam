@@ -64,6 +64,12 @@ async fn update_global_config(
         if let Some(restart_backoff_secs) = request.restart_backoff_secs {
             config.global.restart_backoff_secs = restart_backoff_secs;
         }
+        if let Some(camera_probe_interval_secs) = request.camera_probe_interval_secs {
+            config.global.camera_probe_interval_secs = camera_probe_interval_secs;
+        }
+        if let Some(camera_probe_timeout_secs) = request.camera_probe_timeout_secs {
+            config.global.camera_probe_timeout_secs = camera_probe_timeout_secs;
+        }
 
         config.global.clone()
     };

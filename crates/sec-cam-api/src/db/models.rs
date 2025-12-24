@@ -38,46 +38,76 @@ pub struct CameraStatus {
     pub camera_name: String,
     pub enabled: bool,
     pub recording_state: String,
+    pub connection_status: Option<String>,
     #[serde(with = "chrono::serde::ts_seconds_option")]
     pub last_heartbeat: Option<DateTime<Utc>>,
+    #[serde(with = "chrono::serde::ts_seconds_option")]
+    pub last_ping: Option<DateTime<Utc>>,
     pub error_message: Option<String>,
     #[serde(with = "chrono::serde::ts_seconds")]
     pub updated_at: DateTime<Utc>,
 }
 
-/// Camera status for API responses (only online/offline)
+/// Camera status for API responses with dual status tracking
 #[derive(Debug, Clone, Serialize)]
 pub struct CameraStatusResponse {
-    pub status: String,
+    pub connection_status: String,  // "online" | "offline" | "unknown"
+    pub recording_status: String,   // "recording" | "idle" | "error"
     #[serde(with = "chrono::serde::ts_seconds_option")]
     pub last_heartbeat: Option<DateTime<Utc>>,
+    #[serde(with = "chrono::serde::ts_seconds_option")]
+    pub last_ping: Option<DateTime<Utc>>,
     #[serde(with = "chrono::serde::ts_seconds")]
     pub updated_at: DateTime<Utc>,
 }
 
 impl From<CameraStatus> for CameraStatusResponse {
     fn from(status: CameraStatus) -> Self {
-        // Derive status from heartbeat freshness
-        let camera_status = match status.last_heartbeat {
-            Some(heartbeat) => {
-                let now = Utc::now();
-                let age = now.signed_duration_since(heartbeat);
+        let now = Utc::now();
 
-                // If heartbeat is older than 20 seconds, camera is offline
-                if age.num_seconds() > 20 {
-                    "offline".to_string()
+        // Connection status from ping (with staleness check)
+        let connection_status = match status.connection_status.as_deref() {
+            Some("online") | Some("offline") => {
+                // Check if ping is recent (within 60 seconds - 2x default interval)
+                if let Some(last_ping) = status.last_ping {
+                    let age = now.signed_duration_since(last_ping);
+                    if age.num_seconds() > 60 {
+                        "unknown".to_string()
+                    } else {
+                        status.connection_status.unwrap_or_else(|| "unknown".to_string())
+                    }
                 } else {
-                    // Fresh heartbeat = online (regardless of database state)
-                    "online".to_string()
+                    "unknown".to_string()
                 }
             }
-            // No heartbeat = offline
-            None => "offline".to_string(),
+            _ => "unknown".to_string(),
+        };
+
+        // Recording status from heartbeat
+        let recording_status = match status.last_heartbeat {
+            Some(heartbeat) => {
+                let age = now.signed_duration_since(heartbeat);
+
+                if age.num_seconds() > 20 {
+                    "idle".to_string()
+                } else {
+                    // Map database recording_state to response status
+                    match status.recording_state.as_str() {
+                        "online" => "recording".to_string(),
+                        "offline" => "idle".to_string(),
+                        "error" => "error".to_string(),
+                        _ => status.recording_state.clone(),
+                    }
+                }
+            }
+            None => "idle".to_string(),
         };
 
         Self {
-            status: camera_status,
+            connection_status,
+            recording_status,
             last_heartbeat: status.last_heartbeat,
+            last_ping: status.last_ping,
             updated_at: status.updated_at,
         }
     }
@@ -442,6 +472,8 @@ pub struct UpdateGlobalConfigRequest {
     pub health_check_interval_secs: Option<u64>,
     pub max_restart_attempts: Option<usize>,
     pub restart_backoff_secs: Option<Vec<u64>>,
+    pub camera_probe_interval_secs: Option<u64>,
+    pub camera_probe_timeout_secs: Option<u64>,
 }
 
 /// Request to update storage config

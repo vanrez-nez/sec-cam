@@ -196,13 +196,16 @@ impl CameraStatus {
             r#"
             INSERT INTO camera_status (
                 camera_id, camera_name, enabled, recording_state,
-                last_heartbeat, error_message, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                connection_status, last_heartbeat, last_ping,
+                error_message, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(camera_id) DO UPDATE SET
                 camera_name = excluded.camera_name,
                 enabled = excluded.enabled,
                 recording_state = excluded.recording_state,
+                connection_status = COALESCE(excluded.connection_status, camera_status.connection_status),
                 last_heartbeat = excluded.last_heartbeat,
+                last_ping = COALESCE(excluded.last_ping, camera_status.last_ping),
                 error_message = excluded.error_message,
                 updated_at = excluded.updated_at
             "#,
@@ -211,7 +214,9 @@ impl CameraStatus {
         .bind(&status.camera_name)
         .bind(status.enabled)
         .bind(&status.recording_state)
+        .bind(&status.connection_status)
         .bind(status.last_heartbeat)
+        .bind(status.last_ping)
         .bind(&status.error_message)
         .bind(status.updated_at)
         .execute(pool)

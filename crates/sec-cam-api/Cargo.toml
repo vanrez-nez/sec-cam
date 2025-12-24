@@ -52,6 +52,7 @@ uuid = { workspace = true }
 bytes = "1.9"               # Byte buffer utilities
 parking_lot = "0.12"        # High-performance lock primitives
 dotenvy = "0.15"            # Environment variable loader from .env files
+url = "2.5"                 # URL parsing for RTSP endpoints
 
 # HTTP utilities
 mime_guess = "2.0"          # MIME type detection for video files

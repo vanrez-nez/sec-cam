@@ -126,6 +126,13 @@ async fn main() -> anyhow::Result<()> {
     let worker_pool = sec_cam_api::exports::start_worker_pool(pool.clone(), 3).await;
     info!("Export worker pool initialized with 3 workers");
 
+    // Initialize camera ping service
+    let _ping_service = sec_cam_api::ping::start_ping_service(
+        pool.clone(),
+        config.clone()
+    );
+    info!("Camera ping service initialized");
+
     // Initialize JWT secret
     let jwt_secret = {
         let secret_hex = std::env::var("JWT_SECRET")

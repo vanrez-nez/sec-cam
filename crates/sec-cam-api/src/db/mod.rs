@@ -54,6 +54,7 @@ async fn run_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
         ("001_initial.sql", include_str!("../../migrations/001_initial.sql")),
         ("002_export_jobs.sql", include_str!("../../migrations/002_export_jobs.sql")),
         ("003_users_auth.sql", include_str!("../../migrations/003_users_auth.sql")),
+        ("004_camera_ping_status.sql", include_str!("../../migrations/004_camera_ping_status.sql")),
     ];
 
     for (name, migration_sql) in migrations {
@@ -78,6 +79,15 @@ async fn run_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
             "003_users_auth.sql" => {
                 let count: i64 = sqlx::query_scalar(
                     "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='users'",
+                )
+                .fetch_one(pool)
+                .await?;
+                count == 0
+            }
+            "004_camera_ping_status.sql" => {
+                // Check if connection_status column exists in camera_status table
+                let count: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM pragma_table_info('camera_status') WHERE name='connection_status'",
                 )
                 .fetch_one(pool)
                 .await?;

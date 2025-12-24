@@ -1,7 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { CameraWithStatus } from '../types/camera';
-import { getStatusIcon, formatTimestamp } from '../types/camera';
+import { getStatusIcon, getRecordingStatusIcon, formatTimestamp } from '../types/camera';
 import './base/base-icon';
 import './base/base-button';
 
@@ -150,6 +150,21 @@ export class CameraDetail extends LitElement {
       font-weight: var(--font-weight-medium);
     }
 
+    .status-badge.online {
+      background: rgba(40, 167, 69, 0.1);
+      color: var(--color-success);
+    }
+
+    .status-badge.offline {
+      background: rgba(108, 117, 125, 0.1);
+      color: var(--color-secondary);
+    }
+
+    .status-badge.unknown {
+      background: rgba(255, 193, 7, 0.1);
+      color: var(--color-warning);
+    }
+
     .status-badge.recording {
       background: rgba(40, 167, 69, 0.1);
       color: var(--color-success);
@@ -163,11 +178,6 @@ export class CameraDetail extends LitElement {
     .status-badge.error {
       background: rgba(220, 53, 69, 0.1);
       color: var(--color-error);
-    }
-
-    .status-badge.offline {
-      background: rgba(108, 117, 125, 0.1);
-      color: var(--color-secondary);
     }
 
     .actions {
@@ -202,10 +212,17 @@ export class CameraDetail extends LitElement {
 
   render() {
     const status = this.camera.status;
-    const statusIcon = status
-      ? getStatusIcon(status.status)
+    const connectionIcon = status
+      ? getStatusIcon(status.connection_status)
       : 'status-offline';
-    const statusClass = status?.status || 'offline';
+    const recordingIcon = status
+      ? getRecordingStatusIcon(status.recording_status)
+      : 'help-circle';
+    const connectionClass = status?.connection_status || 'unknown';
+    const recordingClass = status?.recording_status || 'idle';
+    const lastPing = status?.last_ping
+      ? formatTimestamp(status.last_ping)
+      : 'Never';
     const lastHeartbeat = status?.last_heartbeat
       ? formatTimestamp(status.last_heartbeat)
       : 'Never';
@@ -238,11 +255,22 @@ export class CameraDetail extends LitElement {
           <div class="info-card">
             <h2>Status</h2>
             <div class="info-row">
-              <span class="info-label">Current State</span>
-              <span class="status-badge ${statusClass}">
-                <base-icon name="${statusIcon}" size="sm"></base-icon>
-                <span>${status?.status || 'Offline'}</span>
+              <span class="info-label">Connection</span>
+              <span class="status-badge ${connectionClass}">
+                <base-icon name="${connectionIcon}" size="sm"></base-icon>
+                <span>${status?.connection_status || 'Unknown'}</span>
               </span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Recording</span>
+              <span class="status-badge ${recordingClass}">
+                <base-icon name="${recordingIcon}" size="sm"></base-icon>
+                <span>${status?.recording_status || 'Idle'}</span>
+              </span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Last Ping</span>
+              <span class="info-value">${lastPing}</span>
             </div>
             <div class="info-row">
               <span class="info-label">Last Heartbeat</span>
@@ -252,16 +280,6 @@ export class CameraDetail extends LitElement {
               <span class="info-label">Enabled</span>
               <span class="info-value">${this.camera.enabled ? 'Yes' : 'No'}</span>
             </div>
-            ${status?.error_message
-              ? html`
-                  <div class="info-row">
-                    <span class="info-label">Error</span>
-                    <span class="info-value" style="color: var(--color-error)">
-                      ${status.error_message}
-                    </span>
-                  </div>
-                `
-              : ''}
           </div>
 
           <div class="info-card">
