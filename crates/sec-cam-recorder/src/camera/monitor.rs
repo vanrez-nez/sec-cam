@@ -5,6 +5,9 @@ use tokio::process::Child;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
+#[cfg(feature = "auto-index")]
+use std::sync::Arc;
+
 const STABLE_DURATION: Duration = Duration::from_secs(10);
 
 /// Camera monitor that manages reconnection logic
@@ -14,6 +17,8 @@ pub struct CameraMonitor {
     reconnect_config: ReconnectConfig,
     shutdown_token: CancellationToken,
     camera_id: String,
+    #[cfg(feature = "auto-index")]
+    status_tracker: Option<Arc<crate::status::StatusTracker>>,
 }
 
 impl CameraMonitor {
@@ -22,6 +27,8 @@ impl CameraMonitor {
         health_monitor: HealthMonitor,
         reconnect_config: ReconnectConfig,
         shutdown_token: CancellationToken,
+        #[cfg(feature = "auto-index")]
+        status_tracker: Option<Arc<crate::status::StatusTracker>>,
     ) -> Self {
         let camera_id = stream.camera_id().to_string();
         Self {
@@ -30,6 +37,8 @@ impl CameraMonitor {
             reconnect_config,
             shutdown_token,
             camera_id,
+            #[cfg(feature = "auto-index")]
+            status_tracker,
         }
     }
 
@@ -65,6 +74,10 @@ impl CameraMonitor {
                 Ok(_) => {
                     info!(camera = %self.camera_id, "Camera started successfully");
 
+                    // Clone camera config for status updates (before getting mutable child)
+                    #[cfg(feature = "auto-index")]
+                    let camera_cfg = self.stream.camera_config().clone();
+
                     // Get child process
                     let child = match self.stream.get_child_mut() {
                         Some(c) => c,
@@ -97,13 +110,54 @@ impl CameraMonitor {
                         );
                         self.health_monitor.record_success();
                         attempt = 0; // Reset local attempt counter
+
+                        // Update status to online
+                        #[cfg(feature = "auto-index")]
+                        if let Some(tracker) = &self.status_tracker {
+                            tracker.set_online(&camera_cfg).await;
+                        }
                     }
+
+                    // Spawn periodic heartbeat task
+                    #[cfg(feature = "auto-index")]
+                    let heartbeat_task = if let Some(tracker) = &self.status_tracker {
+                        let tracker = tracker.clone();
+                        let camera_cfg = camera_cfg.clone();
+                        let shutdown = self.shutdown_token.clone();
+
+                        Some(tokio::spawn(async move {
+                            let mut interval = tokio::time::interval(Duration::from_secs(10));
+                            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+                            loop {
+                                tokio::select! {
+                                    _ = interval.tick() => {
+                                        tracker.heartbeat(&camera_cfg).await;
+                                    }
+                                    _ = shutdown.cancelled() => {
+                                        break;
+                                    }
+                                }
+                            }
+                        }))
+                    } else {
+                        None
+                    };
+
+                    #[cfg(not(feature = "auto-index"))]
+                    let heartbeat_task: Option<tokio::task::JoinHandle<()>> = None;
 
                     // Monitor process until exit or shutdown
                     // FFmpeg runs indefinitely while recording - it will exit naturally
                     // if the camera connection is lost or the stream ends
                     tokio::select! {
                         status = child.wait() => {
+                            // Abort heartbeat task
+                            #[cfg(feature = "auto-index")]
+                            if let Some(task) = heartbeat_task {
+                                task.abort();
+                            }
+
                             match status {
                                 Ok(exit_status) => {
                                     if RtspStream::is_recoverable_exit(&exit_status) {
@@ -112,11 +166,24 @@ impl CameraMonitor {
                                             code = ?exit_status.code(),
                                             "FFmpeg process exited, will retry"
                                         );
+
+                                        // Update status to offline immediately
+                                        #[cfg(feature = "auto-index")]
+                                        if let Some(tracker) = &self.status_tracker {
+                                            tracker.set_offline(&camera_cfg).await;
+                                        }
                                     } else {
                                         info!(
                                             camera = %self.camera_id,
                                             "Graceful exit, stopping"
                                         );
+
+                                        // Set offline on clean exit
+                                        #[cfg(feature = "auto-index")]
+                                        if let Some(tracker) = &self.status_tracker {
+                                            tracker.set_offline(&camera_cfg).await;
+                                        }
+
                                         return Ok(());
                                     }
                                 }
@@ -126,15 +193,34 @@ impl CameraMonitor {
                                         error = %e,
                                         "Error waiting for process"
                                     );
+
+                                    // Set offline on wait failure
+                                    #[cfg(feature = "auto-index")]
+                                    if let Some(tracker) = &self.status_tracker {
+                                        tracker.set_offline(&camera_cfg).await;
+                                    }
                                 }
                             }
                         }
                         _ = self.shutdown_token.cancelled() => {
+                            // Abort heartbeat task
+                            #[cfg(feature = "auto-index")]
+                            if let Some(task) = heartbeat_task {
+                                task.abort();
+                            }
+
                             info!(
                                 camera = %self.camera_id,
                                 "Shutdown requested during monitoring"
                             );
                             let _ = self.stream.stop().await;
+
+                            // Update status to offline
+                            #[cfg(feature = "auto-index")]
+                            if let Some(tracker) = &self.status_tracker {
+                                tracker.set_offline(&camera_cfg).await;
+                            }
+
                             return Ok(());
                         }
                     }
@@ -145,6 +231,13 @@ impl CameraMonitor {
                         error = %e,
                         "Recoverable error, will retry"
                     );
+
+                    // Update status to offline
+                    #[cfg(feature = "auto-index")]
+                    if let Some(tracker) = &self.status_tracker {
+                        let cfg = self.stream.camera_config();
+                        tracker.set_offline(cfg).await;
+                    }
                 }
                 Err(e) => {
                     error!(
@@ -152,6 +245,14 @@ impl CameraMonitor {
                         error = %e,
                         "Fatal error, cannot retry"
                     );
+
+                    // Update status to offline
+                    #[cfg(feature = "auto-index")]
+                    if let Some(tracker) = &self.status_tracker {
+                        let cfg = self.stream.camera_config();
+                        tracker.set_offline(cfg).await;
+                    }
+
                     return Err(e);
                 }
             }

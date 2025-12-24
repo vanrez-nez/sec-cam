@@ -58,8 +58,8 @@ pub enum SecCamError {
     #[error("Invalid timestamp in {context}: {reason}")]
     InvalidTimestamp { context: String, reason: String },
 
-    #[error("Preview generation failed: {0}")]
-    PreviewGenerationFailed(String),
+    #[error("Preview generation failed for camera {camera}: {details}")]
+    PreviewGenerationFailed { camera: String, details: String },
 
     #[error("Retention cleanup error: {0}")]
     RetentionCleanupError(String),

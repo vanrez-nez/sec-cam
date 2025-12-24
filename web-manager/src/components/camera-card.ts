@@ -1,14 +1,18 @@
 import { LitElement, html, css } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import type { CameraWithStatus } from '../types/camera';
 import { getStatusIcon, formatTimestamp } from '../types/camera';
+import { apiClient } from '../utils/api-client';
 import './base/base-icon';
 import './base/base-card';
 
 @customElement('camera-card')
 export class CameraCard extends LitElement {
   @property({ type: Object }) camera!: CameraWithStatus;
-  @property() previewUrl?: string;
+  @state() private previewBlobUrl?: string;
+  @state() private previewError = false;
+  private refreshInterval?: number;
+  private currentBlobUrl?: string;
 
   static styles = css`
     :host {
@@ -84,6 +88,91 @@ export class CameraCard extends LitElement {
     }
   `;
 
+  connectedCallback() {
+    super.connectedCallback();
+    this.startPreviewFetching();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.stopPreviewFetching();
+    this.cleanupBlobUrl();
+  }
+
+  updated(changedProperties: Map<string, any>) {
+    super.updated(changedProperties);
+    if (changedProperties.has('camera')) {
+      this.stopPreviewFetching();
+      this.startPreviewFetching();
+    }
+  }
+
+  private startPreviewFetching() {
+    if (this.camera?.preview_url && this.camera.preview.enabled) {
+      // Fetch preview immediately
+      this.fetchPreview();
+
+      // Set up auto-refresh
+      const intervalMs = this.parseInterval(this.camera.preview.interval);
+      this.refreshInterval = window.setInterval(() => {
+        this.fetchPreview();
+      }, intervalMs);
+    }
+  }
+
+  private stopPreviewFetching() {
+    if (this.refreshInterval !== undefined) {
+      window.clearInterval(this.refreshInterval);
+      this.refreshInterval = undefined;
+    }
+  }
+
+  private async fetchPreview() {
+    if (!this.camera?.preview_url) {
+      return;
+    }
+
+    try {
+      this.previewError = false;
+      const blob = await apiClient.getBlob(this.camera.preview_url);
+
+      // Clean up old blob URL before creating new one
+      this.cleanupBlobUrl();
+
+      // Create new blob URL
+      this.currentBlobUrl = URL.createObjectURL(blob);
+      this.previewBlobUrl = this.currentBlobUrl;
+    } catch (error) {
+      console.error('Failed to fetch preview:', error);
+      this.previewError = true;
+      this.previewBlobUrl = undefined;
+    }
+  }
+
+  private cleanupBlobUrl() {
+    if (this.currentBlobUrl) {
+      URL.revokeObjectURL(this.currentBlobUrl);
+      this.currentBlobUrl = undefined;
+    }
+  }
+
+  private parseInterval(interval: string): number {
+    const value = parseInt(interval, 10);
+    const unit = interval.slice(-1);
+
+    switch (unit) {
+      case 's': return value * 1000;
+      case 'm': return value * 60 * 1000;
+      case 'h': return value * 60 * 60 * 1000;
+      default: return 60 * 1000; // Default to 1 minute
+    }
+  }
+
+  private handleImageError(e: Event) {
+    const img = e.target as HTMLImageElement;
+    img.style.display = 'none';
+  }
+
   private handleClick() {
     this.dispatchEvent(
       new CustomEvent('camera-select', {
@@ -97,7 +186,7 @@ export class CameraCard extends LitElement {
   render() {
     const status = this.camera.status;
     const statusIcon = status
-      ? getStatusIcon(status.recording_state)
+      ? getStatusIcon(status.status)
       : 'status-offline';
     const lastHeartbeat = status?.last_heartbeat
       ? formatTimestamp(status.last_heartbeat)
@@ -107,12 +196,16 @@ export class CameraCard extends LitElement {
       <base-card clickable @card-click="${this.handleClick}">
         <div class="card-content">
           <div class="preview">
-            ${this.previewUrl
-              ? html`<img src="${this.previewUrl}" alt="${this.camera.name}" />`
+            ${this.previewBlobUrl
+              ? html`<img
+                  src="${this.previewBlobUrl}"
+                  alt="${this.camera.name}"
+                  @error="${this.handleImageError}"
+                />`
               : html`
                   <div class="placeholder">
                     <base-icon name="camera" size="lg"></base-icon>
-                    <span>No preview available</span>
+                    <span>${this.previewError ? 'Failed to load preview' : 'No preview available'}</span>
                   </div>
                 `}
           </div>
@@ -128,7 +221,7 @@ export class CameraCard extends LitElement {
               ? html`
                   <div class="camera-status">
                     <base-icon name="${statusIcon}" size="sm"></base-icon>
-                    <span class="status-text">${status.recording_state}</span>
+                    <span class="status-text">${status.status}</span>
                   </div>
                   <div class="camera-status">
                     <span>Last seen: ${lastHeartbeat}</span>

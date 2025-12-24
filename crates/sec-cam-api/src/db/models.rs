@@ -31,7 +31,7 @@ pub struct Recording {
     pub indexed_at: DateTime<Utc>,
 }
 
-/// Camera status information
+/// Camera status information (database model)
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct CameraStatus {
     pub camera_id: String,
@@ -43,6 +43,44 @@ pub struct CameraStatus {
     pub error_message: Option<String>,
     #[serde(with = "chrono::serde::ts_seconds")]
     pub updated_at: DateTime<Utc>,
+}
+
+/// Camera status for API responses (only online/offline)
+#[derive(Debug, Clone, Serialize)]
+pub struct CameraStatusResponse {
+    pub status: String,
+    #[serde(with = "chrono::serde::ts_seconds_option")]
+    pub last_heartbeat: Option<DateTime<Utc>>,
+    #[serde(with = "chrono::serde::ts_seconds")]
+    pub updated_at: DateTime<Utc>,
+}
+
+impl From<CameraStatus> for CameraStatusResponse {
+    fn from(status: CameraStatus) -> Self {
+        // Derive status from heartbeat freshness
+        let camera_status = match status.last_heartbeat {
+            Some(heartbeat) => {
+                let now = Utc::now();
+                let age = now.signed_duration_since(heartbeat);
+
+                // If heartbeat is older than 20 seconds, camera is offline
+                if age.num_seconds() > 20 {
+                    "offline".to_string()
+                } else {
+                    // Fresh heartbeat = online (regardless of database state)
+                    "online".to_string()
+                }
+            }
+            // No heartbeat = offline
+            None => "offline".to_string(),
+        };
+
+        Self {
+            status: camera_status,
+            last_heartbeat: status.last_heartbeat,
+            updated_at: status.updated_at,
+        }
+    }
 }
 
 /// Live stream session tracking
@@ -356,7 +394,8 @@ pub struct PaginatedExports {
 pub struct CameraWithStatus {
     #[serde(flatten)]
     pub config: sec_cam_common::config::schema::CameraConfig,
-    pub status: Option<CameraStatus>,
+    pub status: Option<CameraStatusResponse>,
+    pub preview_url: Option<String>,
 }
 
 /// Request to create a new camera

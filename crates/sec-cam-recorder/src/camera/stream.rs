@@ -301,6 +301,11 @@ impl RtspStream {
     pub fn camera_name(&self) -> &str {
         &self.camera_config.name
     }
+
+    /// Get the camera configuration
+    pub fn camera_config(&self) -> &CameraConfig {
+        &self.camera_config
+    }
 }
 
 impl Drop for RtspStream {

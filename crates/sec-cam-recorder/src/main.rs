@@ -84,16 +84,16 @@ async fn main() -> anyhow::Result<()> {
         config.storage.filename_pattern.clone(),
     );
 
-    // Initialize database for auto-indexing (if feature enabled)
+    // Initialize database for auto-indexing and status tracking (if feature enabled)
     #[cfg(feature = "auto-index")]
-    {
+    let status_tracker_opt = {
         let database_url = std::env::var("DATABASE_URL")
             .unwrap_or_else(|_| "sqlite://./sec-cam-api.db".to_string());
 
-        info!("Connecting to database for auto-indexing: {}", database_url);
+        info!("Connecting to database for auto-indexing and status tracking: {}", database_url);
 
         match sqlx::sqlite::SqlitePoolOptions::new()
-            .max_connections(2)
+            .max_connections(5)
             .connect(&database_url)
             .await
         {
@@ -101,8 +101,9 @@ async fn main() -> anyhow::Result<()> {
                 info!("Database connected successfully");
 
                 // Start auto-indexer in background
+                let indexer_pool = pool.clone();
                 let indexer = sec_cam_recorder::indexer::RecordingIndexer::new(
-                    pool,
+                    indexer_pool,
                     PathBuf::from(&config.storage.base_directory),
                 );
 
@@ -113,13 +114,21 @@ async fn main() -> anyhow::Result<()> {
                 });
 
                 info!("Auto-indexer started - recordings will be indexed immediately");
+
+                // Create status tracker for camera monitoring
+                let status_tracker = sec_cam_recorder::status::StatusTracker::new(pool);
+                Some(std::sync::Arc::new(status_tracker))
             }
             Err(e) => {
-                warn!("Failed to connect to database for auto-indexing: {}", e);
-                warn!("Continuing without auto-indexing. Run indexer manually if needed.");
+                warn!("Failed to connect to database: {}", e);
+                warn!("Continuing without auto-indexing and status tracking.");
+                None
             }
         }
-    }
+    };
+
+    #[cfg(not(feature = "auto-index"))]
+    let status_tracker_opt: Option<std::sync::Arc<sec_cam_recorder::status::StatusTracker>> = None;
 
     #[cfg(not(feature = "auto-index"))]
     {
@@ -131,6 +140,19 @@ async fn main() -> anyhow::Result<()> {
 
     // Track monitoring tasks
     let mut monitor_tasks: Vec<JoinHandle<sec_cam_recorder::Result<()>>> = Vec::new();
+
+    // Track preview generation tasks
+    let mut preview_tasks: Vec<JoinHandle<sec_cam_recorder::Result<()>>> = Vec::new();
+
+    // Create preview base directory
+    let preview_base_dir = std::path::PathBuf::from("./previews");
+    if let Err(e) = tokio::fs::create_dir_all(&preview_base_dir).await {
+        error!(
+            error = %e,
+            path = %preview_base_dir.display(),
+            "Failed to create preview base directory"
+        );
+    }
 
     // Start enabled cameras with monitoring
     for camera_config in &config.cameras {
@@ -160,12 +182,32 @@ async fn main() -> anyhow::Result<()> {
             health_monitor,
             camera_config.reconnect.clone(),
             shutdown_token.clone(),
+            #[cfg(feature = "auto-index")]
+            status_tracker_opt.clone(),
         );
 
         // Spawn monitoring task
         let task = tokio::spawn(async move { monitor.run().await });
 
         monitor_tasks.push(task);
+
+        // Start preview generator if enabled
+        if camera_config.preview.enabled {
+            let preview_generator = sec_cam_recorder::preview::PreviewGenerator::new(
+                camera_config.clone(),
+                preview_base_dir.clone(),
+                shutdown_token.clone(),
+            );
+
+            let preview_task = tokio::spawn(async move { preview_generator.run().await });
+
+            preview_tasks.push(preview_task);
+
+            info!(
+                camera = %camera_config.id,
+                "Preview generator started"
+            );
+        }
     }
 
     if monitor_tasks.is_empty() {
@@ -183,28 +225,29 @@ async fn main() -> anyhow::Result<()> {
 
     info!("Shutting down gracefully...");
 
-    // Cancel all monitoring tasks
+    // Cancel all monitoring and preview tasks
     shutdown_token.cancel();
+
+    // Combine all tasks for shutdown
+    let all_tasks: Vec<_> = monitor_tasks
+        .into_iter()
+        .chain(preview_tasks.into_iter())
+        .collect();
 
     // Wait for all tasks to complete with timeout
     let shutdown_timeout = tokio::time::Duration::from_secs(15);
-    match tokio::time::timeout(
-        shutdown_timeout,
-        futures::future::join_all(monitor_tasks),
-    )
-    .await
-    {
+    match tokio::time::timeout(shutdown_timeout, futures::future::join_all(all_tasks)).await {
         Ok(results) => {
             for (idx, result) in results.into_iter().enumerate() {
                 match result {
                     Ok(Ok(_)) => {
-                        info!(task = idx, "Camera monitoring task shut down cleanly");
+                        info!(task = idx, "Task shut down cleanly");
                     }
                     Ok(Err(e)) => {
-                        error!(task = idx, error = %e, "Camera task error during shutdown");
+                        error!(task = idx, error = %e, "Task error during shutdown");
                     }
                     Err(e) => {
-                        error!(task = idx, error = %e, "Camera task panicked");
+                        error!(task = idx, error = %e, "Task panicked");
                     }
                 }
             }

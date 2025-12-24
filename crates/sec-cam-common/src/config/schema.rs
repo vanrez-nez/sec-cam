@@ -97,6 +97,9 @@ pub struct PreviewConfig {
     #[serde(default = "default_true")]
     pub enabled: bool,
 
+    #[serde(default = "default_preview_mode")]
+    pub mode: String, // "static" or "live"
+
     pub interval: String, // e.g., "5m"
 
     #[serde(default = "default_preview_resolution")]
@@ -203,6 +206,10 @@ fn default_quality() -> u8 {
     85
 }
 
+fn default_preview_mode() -> String {
+    "static".to_string()
+}
+
 fn default_check_interval() -> String {
     "1h".to_string()
 }
@@ -307,6 +314,17 @@ impl PreviewConfig {
 
         Ok((width, height))
     }
+
+    /// Validate preview mode
+    pub fn validate_mode(&self) -> crate::Result<()> {
+        match self.mode.as_str() {
+            "static" | "live" => Ok(()),
+            _ => Err(crate::SecCamError::InvalidConfig {
+                field: "preview.mode".to_string(),
+                reason: format!("must be 'static' or 'live', got '{}'", self.mode),
+            }),
+        }
+    }
 }
 
 impl RetentionConfig {
@@ -383,6 +401,7 @@ impl CameraConfig {
         // Validate preview config
         self.preview.parse_interval()?;
         self.preview.parse_resolution()?;
+        self.preview.validate_mode()?;
 
         // Validate retention config
         self.retention.validate()?;

@@ -39,7 +39,7 @@ CREATE TABLE camera_status (
     camera_id TEXT PRIMARY KEY,
     camera_name TEXT NOT NULL,
     enabled BOOLEAN NOT NULL,
-    recording_state TEXT NOT NULL,     -- stopped, recording, error, unknown
+    recording_state TEXT NOT NULL,     -- recording, error, offline
     last_heartbeat DATETIME,           -- Last time we received status update
     error_message TEXT,                -- Error details if recording_state = 'error'
     updated_at DATETIME NOT NULL

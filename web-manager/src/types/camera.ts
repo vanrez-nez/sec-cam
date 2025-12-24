@@ -10,6 +10,7 @@ export interface CameraWithStatus {
   retention: RetentionConfig;
   reconnect: ReconnectConfig;
   status?: CameraStatus | null;
+  preview_url?: string;
 }
 
 export interface RecordingConfig {
@@ -22,6 +23,7 @@ export interface RecordingConfig {
 
 export interface PreviewConfig {
   enabled: boolean;
+  mode: string;
   interval: string;
   resolution: string;
   quality: number;
@@ -44,25 +46,17 @@ export interface ReconnectConfig {
 }
 
 export interface CameraStatus {
-  camera_id: string;
-  camera_name: string;
-  enabled: boolean;
-  recording_state: string;
+  status: string;
   last_heartbeat?: number | null;
-  error_message?: string | null;
   updated_at: number;
 }
 
-export type RecordingState = 'recording' | 'idle' | 'offline' | 'error';
+export type RecordingState = 'online' | 'offline';
 
 export function getStatusColor(state: string): string {
   switch (state) {
-    case 'recording':
+    case 'online':
       return 'var(--color-success)';
-    case 'idle':
-      return 'var(--color-warning)';
-    case 'error':
-      return 'var(--color-error)';
     case 'offline':
     default:
       return 'var(--color-secondary)';
@@ -71,12 +65,8 @@ export function getStatusColor(state: string): string {
 
 export function getStatusIcon(state: string): string {
   switch (state) {
-    case 'recording':
+    case 'online':
       return 'status-recording';
-    case 'idle':
-      return 'status-idle';
-    case 'error':
-      return 'status-error';
     case 'offline':
     default:
       return 'status-offline';

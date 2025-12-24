@@ -9,7 +9,8 @@ use sqlx::SqlitePool;
 use std::sync::Arc;
 
 use crate::db::models::{
-    CameraStatus, CameraWithStatus, CreateCameraRequest, UpdateCameraRequest,
+    CameraStatus, CameraStatusResponse, CameraWithStatus, CreateCameraRequest,
+    UpdateCameraRequest,
 };
 use crate::error::{ApiError, ApiResult};
 
@@ -33,6 +34,7 @@ pub fn router() -> Router<CamerasState> {
         )
         .route("/:id/enable", post(enable_camera_handler))
         .route("/:id/disable", post(disable_camera_handler))
+        .route("/:id/preview", get(get_preview_handler))
 }
 
 /// List all cameras with their status
@@ -49,11 +51,15 @@ async fn list_cameras_handler(
     for camera in cameras {
         let status = CameraStatus::find_by_id(&state.pool, &camera.id)
             .await
-            .map_err(|e| ApiError::Internal(e.to_string()))?;
+            .map_err(|e| ApiError::Internal(e.to_string()))?
+            .map(CameraStatusResponse::from);
+
+        let preview_url = generate_preview_url(&camera);
 
         result.push(CameraWithStatus {
             config: camera,
             status,
+            preview_url,
         });
     }
 
@@ -77,11 +83,15 @@ async fn get_camera_handler(
 
     let status = CameraStatus::find_by_id(&state.pool, &id)
         .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
+        .map_err(|e| ApiError::Internal(e.to_string()))?
+        .map(CameraStatusResponse::from);
+
+    let preview_url = generate_preview_url(&camera);
 
     Ok(Json(CameraWithStatus {
         config: camera,
         status,
+        preview_url,
     }))
 }
 
@@ -127,9 +137,12 @@ async fn create_camera_handler(
     // Persist to file
     persist_config(&state.config, &state.config_path)?;
 
+    let preview_url = generate_preview_url(&camera_config);
+
     Ok(Json(CameraWithStatus {
         config: camera_config,
         status: None,
+        preview_url,
     }))
 }
 
@@ -190,11 +203,15 @@ async fn update_camera_handler(
 
     let status = CameraStatus::find_by_id(&state.pool, &id)
         .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
+        .map_err(|e| ApiError::Internal(e.to_string()))?
+        .map(CameraStatusResponse::from);
+
+    let preview_url = generate_preview_url(&updated_camera);
 
     Ok(Json(CameraWithStatus {
         config: updated_camera,
         status,
+        preview_url,
     }))
 }
 
@@ -247,11 +264,15 @@ async fn enable_camera_handler(
 
     let status = CameraStatus::find_by_id(&state.pool, &id)
         .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
+        .map_err(|e| ApiError::Internal(e.to_string()))?
+        .map(CameraStatusResponse::from);
+
+    let preview_url = generate_preview_url(&updated_camera);
 
     Ok(Json(CameraWithStatus {
         config: updated_camera,
         status,
+        preview_url,
     }))
 }
 
@@ -278,12 +299,97 @@ async fn disable_camera_handler(
 
     let status = CameraStatus::find_by_id(&state.pool, &id)
         .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
+        .map_err(|e| ApiError::Internal(e.to_string()))?
+        .map(CameraStatusResponse::from);
+
+    let preview_url = generate_preview_url(&updated_camera);
 
     Ok(Json(CameraWithStatus {
         config: updated_camera,
         status,
+        preview_url,
     }))
+}
+
+/// Serve camera preview image
+async fn get_preview_handler(
+    State(state): State<CamerasState>,
+    Path(id): Path<String>,
+) -> ApiResult<axum::response::Response> {
+    use axum::body::Body;
+    use axum::http::{header, StatusCode};
+    use axum::response::Response;
+
+    // Verify camera exists
+    {
+        let config = state.config.read();
+        config
+            .cameras
+            .iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| ApiError::NotFound(format!("Camera {} not found", id)))?;
+    }
+
+    // Build preview file path
+    let preview_path = format!("./previews/{}/preview.jpg", id);
+    let path = std::path::Path::new(&preview_path);
+
+    // Check if preview exists
+    if !path.exists() {
+        return Err(ApiError::NotFound(format!(
+            "No preview available for camera {}",
+            id
+        )));
+    }
+
+    // Read file
+    let file_data = tokio::fs::read(path)
+        .await
+        .map_err(|e| ApiError::Internal(format!("Failed to read preview: {}", e)))?;
+
+    // Get file metadata for last modified
+    let metadata = tokio::fs::metadata(path)
+        .await
+        .map_err(|e| ApiError::Internal(format!("Failed to read metadata: {}", e)))?;
+
+    // Build response
+    let mut response = Response::new(Body::from(file_data));
+    *response.status_mut() = StatusCode::OK;
+
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("image/jpeg"),
+    );
+
+    // Add cache headers (cache for 30 seconds)
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("public, max-age=30"),
+    );
+
+    // Add Last-Modified header
+    if let Ok(modified) = metadata.modified() {
+        if let Ok(duration) = modified.duration_since(std::time::UNIX_EPOCH) {
+            use chrono::{DateTime, Utc};
+            if let Some(datetime) = DateTime::<Utc>::from_timestamp(duration.as_secs() as i64, 0) {
+                let formatted = datetime.format("%a, %d %b %Y %H:%M:%S GMT").to_string();
+                if let Ok(value) = axum::http::HeaderValue::from_str(&formatted) {
+                    response.headers_mut().insert(header::LAST_MODIFIED, value);
+                }
+            }
+        }
+    }
+
+    Ok(response)
+}
+
+/// Generate preview URL for a camera
+fn generate_preview_url(camera: &sec_cam_common::config::schema::CameraConfig) -> Option<String> {
+    if camera.preview.enabled && camera.preview.mode == "static" {
+        Some(format!("/cameras/{}/preview", camera.id))
+    } else {
+        None
+    }
 }
 
 /// Persist configuration to file

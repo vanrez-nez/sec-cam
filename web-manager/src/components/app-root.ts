@@ -1,8 +1,8 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import type { CameraWithStatus } from '../types/camera';
-import { MOCK_CAMERAS } from '../utils/mock-data';
 import { authService } from '../services/auth-service';
+import { cameraService } from '../services/camera-service';
 import { showToast } from '../utils/toast-manager';
 import './app-header';
 import './app-sidebar';
@@ -10,6 +10,7 @@ import './login-view';
 import './camera-grid';
 import './camera-detail';
 import './base/toast-container';
+import './base/base-loader';
 
 type ViewType = 'login' | 'cameras' | 'detail';
 
@@ -20,6 +21,8 @@ export class AppRoot extends LitElement {
   @state() private selectedCamera?: CameraWithStatus;
   @state() private sidebarOpen = false;
   @state() private cameras: CameraWithStatus[] = [];
+  @state() private loading = false;
+  private statusPollInterval?: number;
 
   static styles = css`
     :host {
@@ -45,13 +48,15 @@ export class AppRoot extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    // Load mock cameras for testing
-    this.cameras = MOCK_CAMERAS;
 
     // Check if user is already authenticated
     if (authService.isAuthenticated()) {
       this.isAuthenticated = true;
       this.currentView = 'cameras';
+      // Load cameras from API
+      this.loadCameras();
+      // Start polling for status updates every 10 seconds
+      this.startStatusPolling();
     }
 
     // Listen for session expiry from API client
@@ -61,6 +66,21 @@ export class AppRoot extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener('auth:session-expired', this.handleSessionExpired);
+    this.stopStatusPolling();
+  }
+
+  private startStatusPolling() {
+    // Poll every 10 seconds
+    this.statusPollInterval = window.setInterval(() => {
+      this.loadCameras();
+    }, 10000);
+  }
+
+  private stopStatusPolling() {
+    if (this.statusPollInterval !== undefined) {
+      window.clearInterval(this.statusPollInterval);
+      this.statusPollInterval = undefined;
+    }
   }
 
   private handleSessionExpired = () => {
@@ -72,6 +92,24 @@ export class AppRoot extends LitElement {
     this.handleLogout();
   };
 
+  private async loadCameras() {
+    this.loading = true;
+
+    try {
+      this.cameras = await cameraService.getCameras();
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : 'Failed to load cameras';
+      showToast({
+        variant: 'error',
+        message: errorMessage,
+        duration: 5000,
+      });
+    } finally {
+      this.loading = false;
+    }
+  }
+
   private handleLogin(e: CustomEvent) {
     const { token, user } = e.detail;
 
@@ -79,6 +117,10 @@ export class AppRoot extends LitElement {
     if (token && user) {
       this.isAuthenticated = true;
       this.currentView = 'cameras';
+      // Load cameras after successful login
+      this.loadCameras();
+      // Start polling for status updates
+      this.startStatusPolling();
     }
   }
 
@@ -87,6 +129,8 @@ export class AppRoot extends LitElement {
     this.currentView = 'login';
     this.sidebarOpen = false;
     this.selectedCamera = undefined;
+    // Stop status polling
+    this.stopStatusPolling();
     // Use auth service to clear authentication
     authService.logout();
   }
@@ -112,6 +156,16 @@ export class AppRoot extends LitElement {
   private renderView() {
     if (!this.isAuthenticated) {
       return html`<login-view @login-success="${this.handleLogin}"></login-view>`;
+    }
+
+    if (this.loading && this.cameras.length === 0) {
+      return html`
+        <div
+          style="display: flex; justify-content: center; align-items: center; min-height: 50vh;"
+        >
+          <base-loader size="lg"></base-loader>
+        </div>
+      `;
     }
 
     switch (this.currentView) {

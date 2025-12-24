@@ -189,6 +189,36 @@ export class ApiClient {
       return this.handleResponse<T>(response);
     });
   }
+
+  async getBlob(endpoint: string, timeoutMs?: number): Promise<Blob> {
+    return this.retryRequest(async () => {
+      const token = sessionStorage.getItem('auth_token');
+      if (!token) {
+        throw new Error('Not authenticated');
+      }
+
+      const response = await this.fetchWithTimeout(
+        `${this.baseUrl}${endpoint}`,
+        {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+          },
+        },
+        timeoutMs
+      );
+
+      if (response.status === 401) {
+        this.handleUnauthorized();
+        throw new Error('Unauthorized');
+      }
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch image');
+      }
+
+      return response.blob();
+    });
+  }
 }
 
 export const apiClient = new ApiClient();

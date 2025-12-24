@@ -203,9 +203,9 @@ export class CameraDetail extends LitElement {
   render() {
     const status = this.camera.status;
     const statusIcon = status
-      ? getStatusIcon(status.recording_state)
+      ? getStatusIcon(status.status)
       : 'status-offline';
-    const statusClass = status?.recording_state || 'offline';
+    const statusClass = status?.status || 'offline';
     const lastHeartbeat = status?.last_heartbeat
       ? formatTimestamp(status.last_heartbeat)
       : 'Never';
@@ -241,7 +241,7 @@ export class CameraDetail extends LitElement {
               <span class="info-label">Current State</span>
               <span class="status-badge ${statusClass}">
                 <base-icon name="${statusIcon}" size="sm"></base-icon>
-                <span>${status?.recording_state || 'Offline'}</span>
+                <span>${status?.status || 'Offline'}</span>
               </span>
             </div>
             <div class="info-row">
