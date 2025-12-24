@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use crate::auth::{middleware as auth_middleware, JwtSecret};
 use crate::exports::WorkerPool;
+use crate::mediamtx::MediaMtxClient;
 
 /// Create API router with all endpoints
 pub fn create_router(
@@ -20,6 +21,7 @@ pub fn create_router(
     config: Arc<RwLock<AppConfig>>,
     config_path: std::path::PathBuf,
     jwt_secret: Arc<JwtSecret>,
+    mediamtx_client: Option<Arc<MediaMtxClient>>,
 ) -> Router {
     // Public auth endpoints (no authentication required)
     let auth_state = auth::AuthState {
@@ -38,6 +40,7 @@ pub fn create_router(
         pool: pool.clone(),
         config: config.clone(),
         config_path: config_path.clone(),
+        mediamtx_client,
     };
 
     // Create config state

@@ -1,22 +1,29 @@
-# MediaMTX configuration for testing
+# MediaMTX minimal configuration for sec-cam
 
-# RTSP server settings
-protocols: [tcp]
-encryption: "no"
 rtspAddress: :8554
+webrtcAddress: :8889
+hlsAddress: :8888
 
-# Allow publishing without authentication (for testing only!)
+# WebRTC configuration - advertise localhost for local development
+webrtcICEServers: ["stun:stun.l.google.com:19302"]
+webrtcLocalUDPAddress: :8189
+webrtcIPsFromInterfaces: no
+webrtcIPsFromInterfacesList: []
+webrtcAdditionalHosts: ["host.docker.internal"]
+
+logLevel: info
+
 paths:
   test_camera:
     source: publisher
-    sourceOnDemand: no
-    runOnReady: ""
-    runOnDemand: ""
-    publishUser: ""
-    publishPass: ""
-    readUser: ""
-    readPass: ""
 
-# Web UI
-webrtcAddress: :8889
-hlsAddress: :8888
+  # Camera paths for live preview
+  camera/test-camera-01:
+    source: rtsp://vanrez:Chill2AmendablePointlessPlatonic@192.168.1.123:554/stream1
+    sourceProtocol: tcp
+    sourceOnDemand: yes
+
+  camera/test-camera-02:
+    source: rtsp://vanrez:Chill2AmendablePointlessPlatonic@192.168.1.91:554/stream1
+    sourceProtocol: tcp
+    sourceOnDemand: yes

@@ -5,12 +5,25 @@
     "max_log_files": 7,
     "health_check_interval_secs": 30,
     "max_restart_attempts": 5,
-    "restart_backoff_secs": [5, 10, 30, 60, 300]
+    "restart_backoff_secs": [5, 10, 30, 60, 300],
+    "camera_probe_interval_secs": 30,
+    "camera_probe_timeout_secs": 5
+  },
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8080
   },
   "storage": {
     "base_directory": "./recordings",
     "directory_structure": "{camera_name}/{date}",
     "filename_pattern": "{camera_name}_{timestamp}.mp4"
+  },
+  "mediamtx": {
+    "enabled": true,
+    "host": "localhost",
+    "rtsp_port": 8554,
+    "webrtc_port": 8889,
+    "api_port": 9997
   },
   "cameras": [
     {
@@ -29,6 +42,7 @@
       },
       "preview": {
         "enabled": true,
+        "mode": "live",
         "interval": "5m",
         "resolution": "640x480",
         "quality": 85
@@ -63,6 +77,7 @@
       },
       "preview": {
         "enabled": true,
+        "mode": "static",
         "interval": "10m",
         "resolution": "1280x720",
         "quality": 90

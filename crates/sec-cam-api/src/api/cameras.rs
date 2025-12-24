@@ -13,6 +13,7 @@ use crate::db::models::{
     UpdateCameraRequest,
 };
 use crate::error::{ApiError, ApiResult};
+use crate::mediamtx::{MediaMtxClient, WebRtcSessionInfo};
 
 /// Shared state for cameras router
 #[derive(Clone)]
@@ -20,6 +21,7 @@ pub struct CamerasState {
     pub pool: SqlitePool,
     pub config: Arc<RwLock<AppConfig>>,
     pub config_path: std::path::PathBuf,
+    pub mediamtx_client: Option<Arc<MediaMtxClient>>,
 }
 
 /// Create cameras router
@@ -35,6 +37,8 @@ pub fn router() -> Router<CamerasState> {
         .route("/:id/enable", post(enable_camera_handler))
         .route("/:id/disable", post(disable_camera_handler))
         .route("/:id/preview", get(get_preview_handler))
+        .route("/:id/webrtc/info", get(get_webrtc_info_handler))
+        .route("/:id/webrtc/session", post(create_webrtc_session_handler))
 }
 
 /// List all cameras with their status
@@ -383,10 +387,99 @@ async fn get_preview_handler(
     Ok(response)
 }
 
+/// Get WebRTC info for live streaming
+async fn get_webrtc_info_handler(
+    State(state): State<CamerasState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<WebRtcSessionInfo>> {
+    // Verify camera exists and is in live mode
+    let camera = {
+        let config = state.config.read();
+        config
+            .cameras
+            .iter()
+            .find(|c| c.id == id)
+            .cloned()
+            .ok_or_else(|| ApiError::NotFound(format!("Camera {} not found", id)))?
+    };
+
+    // Check if preview is enabled and in live mode
+    if !camera.preview.enabled {
+        return Err(ApiError::InvalidInput(format!(
+            "Camera {} does not have preview enabled",
+            id
+        )));
+    }
+
+    if camera.preview.mode != "live" {
+        return Err(ApiError::InvalidInput(format!(
+            "Camera {} is not in live preview mode (current mode: {})",
+            id, camera.preview.mode
+        )));
+    }
+
+    // Check if MediaMTX client is available
+    let mediamtx_client = state
+        .mediamtx_client
+        .as_ref()
+        .ok_or_else(|| ApiError::Internal("MediaMTX is not available".to_string()))?;
+
+    // Get WHEP URL from MediaMTX client
+    let whep_url = mediamtx_client.get_whep_url(&id);
+
+    Ok(Json(WebRtcSessionInfo { whep_url }))
+}
+
+/// Create a WebRTC session record for monitoring
+async fn create_webrtc_session_handler(
+    State(state): State<CamerasState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<serde_json::Value>> {
+    use chrono::Utc;
+
+    // Verify camera exists
+    {
+        let config = state.config.read();
+        config
+            .cameras
+            .iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| ApiError::NotFound(format!("Camera {} not found", id)))?;
+    }
+
+    // Create session record
+    let session_id = uuid::Uuid::new_v4().to_string();
+    let now = Utc::now();
+
+    sqlx::query(
+        r#"
+        INSERT INTO stream_sessions (session_id, camera_id, started_at, last_activity)
+        VALUES (?, ?, ?, ?)
+        "#,
+    )
+    .bind(&session_id)
+    .bind(&id)
+    .bind(&now)
+    .bind(&now)
+    .execute(&state.pool)
+    .await
+    .map_err(|e| ApiError::Internal(format!("Failed to create session: {}", e)))?;
+
+    Ok(Json(serde_json::json!({
+        "session_id": session_id,
+        "camera_id": id,
+        "started_at": now
+    })))
+}
+
 /// Generate preview URL for a camera
 fn generate_preview_url(camera: &sec_cam_common::config::schema::CameraConfig) -> Option<String> {
-    if camera.preview.enabled && camera.preview.mode == "static" {
-        Some(format!("/cameras/{}/preview", camera.id))
+    if camera.preview.enabled {
+        match camera.preview.mode.as_str() {
+            "static" => Some(format!("/cameras/{}/preview", camera.id)),
+            "live" => Some(format!("/cameras/{}/webrtc/info", camera.id)),
+            _ => None,
+        }
     } else {
         None
     }

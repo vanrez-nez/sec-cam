@@ -1,15 +1,19 @@
 services:
-  # MediaMTX - RTSP server for testing
+  # MediaMTX - RTSP server and WebRTC gateway
   mediamtx:
     image: bluenviron/mediamtx:latest
     container_name: sec-cam-mediamtx
     ports:
       - "8554:8554"  # RTSP port
-      - "8888:8888"  # Web UI
+      - "8888:8888"  # HLS port
+      - "8889:8889"  # WebRTC HTTP port
+      - "8189:8189/udp"  # WebRTC ICE/UDP port
+      - "9997:9997"  # HTTP API port
     volumes:
       - ./docker/mediamtx.yml:/mediamtx.yml:ro
     networks:
       - seccam-network
+    restart: unless-stopped
 
   # FFmpeg stream publisher (simulates camera)
   camera-simulator:

@@ -4,12 +4,14 @@ import type { CameraWithStatus } from '../types/camera';
 import { apiClient } from '../utils/api-client';
 import './base/base-icon';
 import './base/base-card';
+import './webrtc-player';
 
 @customElement('camera-card')
 export class CameraCard extends LitElement {
   @property({ type: Object }) camera!: CameraWithStatus;
   @state() private previewBlobUrl?: string;
   @state() private previewError = false;
+  @state() private webrtcInfo?: { whep_url: string };
   private refreshInterval?: number;
   private currentBlobUrl?: string;
 
@@ -146,11 +148,18 @@ export class CameraCard extends LitElement {
   }
 
   private startPreviewFetching() {
-    if (this.camera?.preview_url && this.camera.preview.enabled) {
-      // Fetch preview immediately
+    if (!this.camera?.preview_url || !this.camera.preview.enabled) {
+      return;
+    }
+
+    if (this.camera.preview.mode === 'live') {
+      // Fetch WebRTC info for live streaming
+      this.fetchWebRtcInfo();
+    } else {
+      // Fetch static preview immediately
       this.fetchPreview();
 
-      // Set up auto-refresh
+      // Set up auto-refresh for static previews
       const intervalMs = this.parseInterval(this.camera.preview.interval);
       this.refreshInterval = window.setInterval(() => {
         this.fetchPreview();
@@ -194,6 +203,20 @@ export class CameraCard extends LitElement {
     }
   }
 
+  private async fetchWebRtcInfo() {
+    if (!this.camera?.preview_url) {
+      return;
+    }
+
+    try {
+      const info = await apiClient.get<{ whep_url: string }>(this.camera.preview_url);
+      this.webrtcInfo = info;
+    } catch (error) {
+      console.error('Failed to fetch WebRTC info:', error);
+      this.previewError = true;
+    }
+  }
+
   private parseInterval(interval: string): number {
     const value = parseInt(interval, 10);
     const unit = interval.slice(-1);
@@ -225,12 +248,20 @@ export class CameraCard extends LitElement {
     const status = this.camera.status;
     const connectionStatus = status?.connection_status || 'unknown';
     const isOffline = connectionStatus === 'offline';
+    const isLiveMode = this.camera.preview.mode === 'live';
 
     return html`
       <base-card clickable @card-click="${this.handleClick}">
         <div class="card-content">
           <div class="preview ${isOffline ? 'offline' : ''}">
-            ${this.previewBlobUrl
+            ${isLiveMode && this.webrtcInfo
+              ? html`
+                  <webrtc-player
+                    .whepUrl="${this.webrtcInfo.whep_url}"
+                    .cameraId="${this.camera.id}"
+                  ></webrtc-player>
+                `
+              : this.previewBlobUrl
               ? html`<img
                   src="${this.previewBlobUrl}"
                   alt="${this.camera.name}"

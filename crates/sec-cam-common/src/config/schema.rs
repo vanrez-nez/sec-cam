@@ -7,6 +7,8 @@ pub struct AppConfig {
     #[serde(default)]
     pub server: ServerConfig,
     pub storage: StorageConfig,
+    #[serde(default)]
+    pub mediamtx: MediaMtxConfig,
     pub cameras: Vec<CameraConfig>,
 }
 
@@ -51,6 +53,36 @@ impl Default for ServerConfig {
         Self {
             host: default_server_host(),
             port: default_server_port(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct MediaMtxConfig {
+    #[serde(default = "default_mediamtx_enabled")]
+    pub enabled: bool,
+
+    #[serde(default = "default_mediamtx_host")]
+    pub host: String,
+
+    #[serde(default = "default_mediamtx_rtsp_port")]
+    pub rtsp_port: u16,
+
+    #[serde(default = "default_mediamtx_webrtc_port")]
+    pub webrtc_port: u16,
+
+    #[serde(default = "default_mediamtx_api_port")]
+    pub api_port: u16,
+}
+
+impl Default for MediaMtxConfig {
+    fn default() -> Self {
+        Self {
+            enabled: default_mediamtx_enabled(),
+            host: default_mediamtx_host(),
+            rtsp_port: default_mediamtx_rtsp_port(),
+            webrtc_port: default_mediamtx_webrtc_port(),
+            api_port: default_mediamtx_api_port(),
         }
     }
 }
@@ -250,6 +282,26 @@ fn default_server_host() -> String {
 
 fn default_server_port() -> u16 {
     8080
+}
+
+fn default_mediamtx_enabled() -> bool {
+    false
+}
+
+fn default_mediamtx_host() -> String {
+    "localhost".to_string()
+}
+
+fn default_mediamtx_rtsp_port() -> u16 {
+    8554
+}
+
+fn default_mediamtx_webrtc_port() -> u16 {
+    8889
+}
+
+fn default_mediamtx_api_port() -> u16 {
+    9997
 }
 
 impl RecordingConfig {

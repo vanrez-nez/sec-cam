@@ -133,6 +133,54 @@ async fn main() -> anyhow::Result<()> {
     );
     info!("Camera ping service initialized");
 
+    // Initialize MediaMTX client if enabled
+    let mediamtx_client = if config.read().mediamtx.enabled {
+        use sec_cam_api::mediamtx::MediaMtxClient;
+
+        let client = MediaMtxClient::new(&config.read().mediamtx);
+
+        // Try health check (requires MediaMTX v1.16+ with HTTP API)
+        match client.health_check().await {
+            Ok(true) => {
+                info!("MediaMTX HTTP API is available and healthy");
+
+                // Sync camera paths for live preview cameras via API
+                let cameras_to_sync: Vec<_> = config
+                    .read()
+                    .cameras
+                    .iter()
+                    .filter(|c| c.preview.enabled && c.preview.mode == "live")
+                    .map(|c| (c.id.clone(), c.rtsp_url.clone()))
+                    .collect();
+
+                for (camera_id, rtsp_url) in cameras_to_sync {
+                    if let Err(e) = client.create_or_update_path(&camera_id, &rtsp_url).await {
+                        tracing::warn!(
+                            camera = %camera_id,
+                            error = %e,
+                            "Failed to sync MediaMTX path for camera"
+                        );
+                    }
+                }
+            }
+            Ok(false) | Err(_) => {
+                tracing::info!("MediaMTX HTTP API not available (using v1.15 or below without API)");
+                tracing::info!("Camera paths must be configured manually in mediamtx.yml");
+                tracing::info!("WebRTC live preview will still work using configured paths");
+            }
+        }
+
+        // Always create client - it can generate WHEP URLs even without API
+        Some(std::sync::Arc::new(client))
+    } else {
+        info!("MediaMTX is disabled");
+        None
+    };
+
+    // Start session cleanup service
+    sec_cam_api::services::start_session_cleanup_service(pool.clone());
+    info!("WebRTC session cleanup service started");
+
     // Initialize JWT secret
     let jwt_secret = {
         let secret_hex = std::env::var("JWT_SECRET")
@@ -161,7 +209,7 @@ async fn main() -> anyhow::Result<()> {
     // Create API router
     let app = Router::new()
         .route("/", axum::routing::get(|| async { "sec-cam API" }))
-        .nest("/api/v1", api::create_router(pool, worker_pool, config, config_path_buf, jwt_secret))
+        .nest("/api/v1", api::create_router(pool, worker_pool, config, config_path_buf, jwt_secret, mediamtx_client))
         .layer(
             CorsLayer::new()
                 .allow_origin(Any)

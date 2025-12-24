@@ -57,6 +57,7 @@ url = "2.5"                 # URL parsing for RTSP endpoints
 # HTTP utilities
 mime_guess = "2.0"          # MIME type detection for video files
 headers = "0.4"             # HTTP header utilities
+reqwest = { version = "0.11", features = ["json"] }  # HTTP client for MediaMTX API
 
 # Process management
 nix = { version = "0.27", features = ["signal"] }  # Unix signals for process control

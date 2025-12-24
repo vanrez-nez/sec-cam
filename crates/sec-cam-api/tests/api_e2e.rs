@@ -7,10 +7,10 @@ use std::sync::Arc;
 use tempfile::TempDir;
 use tower::ServiceExt;
 
-use sec_cam_api::{api, db};
+use sec_cam_api::{api, auth::JwtSecret, db};
 use sec_cam_common::config::schema::{
-    AppConfig, CameraConfig, GlobalConfig, PreviewConfig, RecordingConfig, ReconnectConfig,
-    RetentionConfig, StorageConfig,
+    AppConfig, CameraConfig, GlobalConfig, MediaMtxConfig, PreviewConfig, RecordingConfig,
+    ReconnectConfig, RetentionConfig, ServerConfig, StorageConfig,
 };
 
 /// Test helper to create a test app with fresh database and config
@@ -33,11 +33,24 @@ async fn create_test_app() -> (axum::Router, TempDir, Arc<RwLock<AppConfig>>) {
             health_check_interval_secs: 30,
             max_restart_attempts: 5,
             restart_backoff_secs: vec![5, 10, 30],
+            camera_probe_interval_secs: 30,
+            camera_probe_timeout_secs: 5,
+        },
+        server: ServerConfig {
+            host: "0.0.0.0".to_string(),
+            port: 8080,
         },
         storage: StorageConfig {
             base_directory: "./recordings".to_string(),
             directory_structure: "{camera_name}/{date}".to_string(),
             filename_pattern: "{camera_name}_{timestamp}.mp4".to_string(),
+        },
+        mediamtx: MediaMtxConfig {
+            enabled: false,
+            host: "localhost".to_string(),
+            rtsp_port: 8554,
+            webrtc_port: 8889,
+            api_port: 9997,
         },
         cameras: vec![
             CameraConfig {
@@ -56,6 +69,7 @@ async fn create_test_app() -> (axum::Router, TempDir, Arc<RwLock<AppConfig>>) {
                 },
                 preview: PreviewConfig {
                     enabled: true,
+                    mode: "static".to_string(),
                     interval: "5m".to_string(),
                     resolution: "1280x720".to_string(),
                     quality: 85,
@@ -90,8 +104,18 @@ async fn create_test_app() -> (axum::Router, TempDir, Arc<RwLock<AppConfig>>) {
     // Initialize worker pool for exports
     let worker_pool = sec_cam_api::exports::start_worker_pool(pool.clone(), 1).await;
 
-    // Create router
-    let app = api::create_router(pool, worker_pool, config.clone(), config_path);
+    // Create test JWT secret
+    let jwt_secret = Arc::new(JwtSecret::from_secret(b"test_secret_key_32_bytes_long!!"));
+
+    // Create router (no MediaMTX for tests)
+    let app = api::create_router(
+        pool,
+        worker_pool,
+        config.clone(),
+        config_path,
+        jwt_secret,
+        None,
+    );
 
     (app, temp_dir, config)
 }
