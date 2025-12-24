@@ -37,12 +37,40 @@ export class CameraCard extends LitElement {
       align-items: center;
       justify-content: center;
       overflow: hidden;
+      position: relative;
     }
 
     .preview img {
       width: 100%;
       height: 100%;
       object-fit: cover;
+      transition: opacity var(--transition-normal);
+    }
+
+    .preview.offline img {
+      opacity: 0.25;
+    }
+
+    .preview.offline .placeholder {
+      opacity: 0.25;
+    }
+
+    .offline-overlay {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0, 0, 0, 0.5);
+      color: white;
+      padding: var(--spacing-sm) var(--spacing-md);
+      border-radius: var(--radius-md);
+      font-size: var(--font-size-sm);
+      font-weight: var(--font-weight-medium);
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1;
     }
 
     .placeholder {
@@ -51,6 +79,7 @@ export class CameraCard extends LitElement {
       align-items: center;
       gap: var(--spacing-sm);
       color: var(--color-text-secondary);
+      transition: opacity var(--transition-normal);
     }
 
     .camera-info {
@@ -189,11 +218,12 @@ export class CameraCard extends LitElement {
       ? getStatusIcon(status.connection_status)
       : 'status-offline';
     const connectionStatus = status?.connection_status || 'unknown';
+    const isOffline = connectionStatus === 'offline';
 
     return html`
       <base-card clickable @card-click="${this.handleClick}">
         <div class="card-content">
-          <div class="preview">
+          <div class="preview ${isOffline ? 'offline' : ''}">
             ${this.previewBlobUrl
               ? html`<img
                   src="${this.previewBlobUrl}"
@@ -206,6 +236,13 @@ export class CameraCard extends LitElement {
                     <span>${this.previewError ? 'Failed to load preview' : 'No preview available'}</span>
                   </div>
                 `}
+            ${isOffline
+              ? html`
+                  <div class="offline-overlay">
+                    <span>Offline</span>
+                  </div>
+                `
+              : ''}
           </div>
 
           <div class="camera-info">
