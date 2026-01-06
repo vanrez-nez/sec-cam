@@ -23,20 +23,23 @@ docker buildx build \
 # Create output directory
 mkdir -p dist/arm64
 
-# Extract binary from image
-echo "📤 Extracting binary..."
+# Extract binaries from image
+echo "📤 Extracting binaries..."
 CONTAINER_ID=$(docker create sec-cam:arm64)
-docker cp $CONTAINER_ID:/app/sec-cam dist/arm64/sec-cam
+docker cp $CONTAINER_ID:/app/sec-cam-recorder dist/arm64/sec-cam-recorder
+docker cp $CONTAINER_ID:/app/sec-cam-api dist/arm64/sec-cam-api
 docker cp $CONTAINER_ID:/app/config.example.json dist/arm64/
 docker rm $CONTAINER_ID
 
 # Make executable
-chmod +x dist/arm64/sec-cam
+chmod +x dist/arm64/sec-cam-recorder
+chmod +x dist/arm64/sec-cam-api
 
 echo ""
 echo "✅ Build complete!"
 echo ""
-echo "📦 ARM64 binary: dist/arm64/sec-cam"
+echo "📦 ARM64 recorder binary: dist/arm64/sec-cam-recorder"
+echo "📦 ARM64 API binary: dist/arm64/sec-cam-api"
 echo "📋 Example config: dist/arm64/config.example.json"
 echo ""
 echo "To deploy to Raspberry Pi:"

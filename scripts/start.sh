@@ -44,35 +44,50 @@ start_proc() {
   local bin="$2"
   local pid_file="$RUN_DIR/$name.pid"
 
-  if [ -f "$pid_file" ] && kill -0 "$(cat "$pid_file")" 2>/dev/null; then
-    local pid
-    pid="$(cat "$pid_file")"
-    read -r -p "$name already running (pid $pid). Restart it? [y/N] " resp
+  # Check if process is actually running (by binary name)
+  local running_pids
+  running_pids=$(pgrep -f "$bin" 2>/dev/null || true)
+
+  if [ -n "$running_pids" ]; then
+    echo "$name already running (pids: $running_pids)"
+    read -r -p "Stop and restart? [y/N] " resp
     case "${resp:-N}" in
       y|Y|yes|YES)
-        echo "Stopping existing $name (pid $pid)..."
-        kill "$pid" 2>/dev/null || true
+        echo "Stopping existing $name processes..."
+        for pid in $running_pids; do
+          kill "$pid" 2>/dev/null || true
+        done
+
+        # Wait for processes to stop
         for _ in {1..20}; do
-          if ! kill -0 "$pid" 2>/dev/null; then
+          if ! pgrep -f "$bin" >/dev/null 2>&1; then
             break
           fi
           sleep 0.2
         done
-        if kill -0 "$pid" 2>/dev/null; then
-          echo "Could not stop $name (pid $pid); aborting start."
+
+        # Force kill if still running
+        if pgrep -f "$bin" >/dev/null 2>&1; then
+          pkill -9 -f "$bin" 2>/dev/null || true
+          sleep 0.5
+        fi
+
+        if pgrep -f "$bin" >/dev/null 2>&1; then
+          echo "Could not stop $name; aborting start."
           return 1
         fi
-        rm -f "$pid_file"
         ;;
       *)
         echo "Skipping $name; already running."
         return 0
         ;;
     esac
-  else
-    rm -f "$pid_file" 2>/dev/null || true
   fi
 
+  # Clean up any stale PID file
+  rm -f "$pid_file" 2>/dev/null || true
+
+  # Start the process
   (
     CONFIG_PATH="$CONFIG_PATH"
     DATABASE_URL="$DATABASE_URL"

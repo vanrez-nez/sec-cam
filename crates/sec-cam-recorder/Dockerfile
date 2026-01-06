@@ -6,6 +6,7 @@ FROM rust:1.85-slim as builder
 # Install build dependencies
 RUN apt-get update && apt-get install -y \
     pkg-config \
+    libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace
@@ -27,6 +28,7 @@ FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y \
     ffmpeg \
     ca-certificates \
+    libssl3 \
     && rm -rf /var/lib/apt/lists/*
 
 # Create app user

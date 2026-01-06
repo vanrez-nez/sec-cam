@@ -57,8 +57,9 @@ services:
     environment:
       - CONFIG_PATH=/app/config.json
       - DATABASE_URL=sqlite:///app/data/sec-cam-api.db
-      - HOST=0.0.0.0
-      - PORT=8080
+      - API_HOST=0.0.0.0
+      - API_PORT=8080
+      - JWT_SECRET=4c6820629c55ab2159d507833750961f03f722803a84efc32b4ef06d2d5a3e83
     volumes:
       - ./config.json:/app/config.json:ro
       - ./recordings:/app/recordings:ro

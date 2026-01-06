@@ -18,29 +18,17 @@ RUN rustup target add aarch64-unknown-linux-gnu
 RUN mkdir -p /root/.cargo && \
     echo '[target.aarch64-unknown-linux-gnu]\nlinker = "aarch64-linux-gnu-gcc"' > /root/.cargo/config.toml
 
-WORKDIR /build
+WORKDIR /workspace
 
-# Copy manifests
+# Copy workspace manifests
 COPY Cargo.toml Cargo.lock ./
+COPY crates/sec-cam-common ./crates/sec-cam-common
+COPY crates/sec-cam-recorder ./crates/sec-cam-recorder
+COPY crates/sec-cam-api ./crates/sec-cam-api
 
-# Create dummy main.rs to cache dependencies
-RUN mkdir -p src && \
-    echo "fn main() {}" > src/main.rs && \
-    echo "" > src/lib.rs
-
-# Build dependencies (cached layer)
-RUN cargo build --release --target aarch64-unknown-linux-gnu
-
-# Remove dummy source
-RUN rm -rf src
-
-# Copy actual source code
-COPY src ./src
-COPY config.example.json ./
-
-# Build the actual application
-RUN touch src/main.rs && \
-    cargo build --release --target aarch64-unknown-linux-gnu
+# Build the applications
+RUN cargo build --release --target aarch64-unknown-linux-gnu --bin sec-cam-recorder
+RUN cargo build --release --target aarch64-unknown-linux-gnu --bin sec-cam-api
 
 # Stage 2: Runtime stage (ARM64)
 FROM --platform=linux/arm64 debian:bookworm-slim
@@ -56,15 +44,17 @@ RUN useradd -m -u 1000 seccam
 
 WORKDIR /app
 
-# Copy binary from builder
-COPY --from=builder /build/target/aarch64-unknown-linux-gnu/release/sec-cam /app/sec-cam
-COPY --from=builder /build/config.example.json /app/config.example.json
+# Copy binaries from builder
+COPY --from=builder /workspace/target/aarch64-unknown-linux-gnu/release/sec-cam-recorder /app/sec-cam-recorder
+COPY --from=builder /workspace/target/aarch64-unknown-linux-gnu/release/sec-cam-api /app/sec-cam-api
+COPY config.example.json /app/config.example.json
 
 # Create directories
-RUN mkdir -p /app/logs /app/recordings && \
+RUN mkdir -p /app/logs /app/recordings /app/data && \
     chown -R seccam:seccam /app
 
 USER seccam
 
-ENTRYPOINT ["/app/sec-cam"]
+# Default to recorder (can be overridden)
+ENTRYPOINT ["/app/sec-cam-recorder"]
 CMD ["/app/config.json"]
